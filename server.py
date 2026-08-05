@@ -894,9 +894,22 @@ class Handler(BaseHTTPRequestHandler):
             body['id'] = ts()
             if not isinstance(body.get('poolIds'), list):
                 body['poolIds'] = []
+            # On a public site, an account with no password can't sign in. If
+            # this account would be the ONLY one — no other passworded account,
+            # no ADMIN_PASSWORD — saving it passwordless locks the entire club
+            # with nobody left who could fix it. Refuse up front instead.
+            if IS_PUBLIC and not ADMIN_PASSWORD and not body.get('password') \
+               and not any(e.get('password') for e in data['employees']):
+                self.send_json({'ok': False, 'error':
+                    'This is the only account that could sign in, so it needs a password — '
+                    'without one, everybody (including you) is locked out of this site.'}, 400)
+                return
+            if body.get('password'):
+                body['password'] = hash_password(body['password'])
             data['employees'].append(body)
             save_data(data)
-            self.send_json({'ok': True, 'employee': body})
+            safe = {k: v for k, v in body.items() if k != 'password'}
+            self.send_json({'ok': True, 'employee': safe})
 
         elif p == '/api/employee/delete':
             data['employees'] = [e for e in data['employees'] if e['id'] != body['id']]
@@ -1018,6 +1031,11 @@ class Handler(BaseHTTPRequestHandler):
                 # name and you're in. Once the app is on the public internet a
                 # blank password is not a credential, so it's refused there.
                 if IS_PUBLIC and nobody_can_sign_in(data):
+                    # The startup banner only helps if the lockout existed at
+                    # boot. Printing here too means the code is in the log the
+                    # moment somebody stands at the door — no restart needed.
+                    print(f'\n  Sign-in is locked (no account has a password).'
+                          f'\n  CLAIM CODE:  {claim_code()}\n', flush=True)
                     # Nobody can let anyone in, so point at the way out rather
                     # than repeating advice that cannot be followed.
                     self.send_json({'ok': False, 'needs_claim': True, 'error':
