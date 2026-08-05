@@ -10,9 +10,34 @@ _DATA_LOCK = threading.RLock()
 
 PORT = int(os.environ.get('PORT', 8765))
 
-# DATA_DIR can be overridden via env var — point it at a persistent volume in cloud deployments
+# Where the club's data lives. Next to the code is right on a laptop, and
+# catastrophic on a cloud host: that filesystem is part of the container, so
+# every deploy throws it away — staff, menu, deck layout, the lot. The whole
+# club silently reverting to nothing after a push is not a footnote, so this
+# looks for a mounted volume on its own and says so loudly when there isn't one.
 _HERE = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR   = os.environ.get('DATA_DIR', _HERE)
+_VOLUME_CANDIDATES = ('/data', '/mnt/data', '/var/data', '/app/data', '/storage')
+
+
+def _find_data_dir():
+    """(directory, is_persistent). An explicit DATA_DIR always wins."""
+    env = os.environ.get('DATA_DIR')
+    if env:
+        try:
+            os.makedirs(env, exist_ok=True)
+        except OSError:
+            pass
+        return env, True
+    # No env var: a writable mount at one of the usual paths is almost certainly
+    # a volume somebody attached, so use it rather than making them also
+    # remember to set DATA_DIR. Adding the volume is enough.
+    for path in _VOLUME_CANDIDATES:
+        if os.path.isdir(path) and os.access(path, os.W_OK):
+            return path, True
+    return _HERE, False
+
+
+DATA_DIR, STORAGE_IS_PERSISTENT = _find_data_dir()
 DATA_FILE  = os.path.join(DATA_DIR, 'data.json')
 PHOTOS_DIR = os.path.join(DATA_DIR, 'photos')
 
@@ -679,6 +704,9 @@ class Handler(BaseHTTPRequestHandler):
                 # just hands back "Employee not found" to someone already locked out.
                 'admin_available': bool(ADMIN_PASSWORD),
                 'needs_claim': nobody_can_sign_in(d),
+                # The dashboard warns on this. Only meaningful on a cloud host —
+                # a laptop's own disk survives perfectly well.
+                'storage_ephemeral': IS_PUBLIC and not STORAGE_IS_PERSISTENT,
                 # Nobody enrolled and no admin password configured: the club
                 # still has to be created, so the dashboard opens unlocked.
                 'setup_mode': not d.get('employees') and not ADMIN_PASSWORD,
@@ -2042,6 +2070,18 @@ if __name__ == '__main__':
     ip = get_local_ip()
     print(f"Pool Manager → http://localhost:{PORT}", flush=True)
     print(f'Guard QR URL → http://{ip}:{PORT}/quicklog')
+    print(f'Data directory → {DATA_DIR}'
+          f'{"" if STORAGE_IS_PERSISTENT else "  (not a mounted volume)"}', flush=True)
+    if IS_PUBLIC and not STORAGE_IS_PERSISTENT:
+        print('\n  ' + '!' * 58, flush=True)
+        print('  DATA WILL BE LOST ON THE NEXT DEPLOY.', flush=True)
+        print('  This host has no volume mounted, so the club lives inside the', flush=True)
+        print('  container: employees, menu, deck layout and sales all reset to', flush=True)
+        print('  empty every time you push.', flush=True)
+        print('', flush=True)
+        print('  Fix: add a volume in your hosting dashboard and mount it at', flush=True)
+        print('  /data (or set DATA_DIR to wherever you mounted it).', flush=True)
+        print('  ' + '!' * 58 + '\n', flush=True)
     # Loud on purpose: if this prints, nobody can currently sign in, and this
     # code is the only way back in short of an ADMIN_PASSWORD.
     if nobody_can_sign_in(load_data()):

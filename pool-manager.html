@@ -419,6 +419,7 @@
 
 <!-- EMPLOYEES -->
 <div class="page" id="page-employees">
+  <div id="storage-warn"></div>
   <div class="card">
     <h2>Add Employee</h2>
     <div class="form-row">
@@ -1173,7 +1174,36 @@ async function deleteEmployee(id) {
   await refresh();
   renderEmployees();
 }
+/* Employees vanishing after a deploy isn't a bug in this page — it's the host
+   throwing the container's disk away. Say so here, where somebody is staring at
+   an empty roster wondering what they did wrong. */
+async function renderStorageWarning() {
+  const el = document.getElementById('storage-warn');
+  if (!el) return;
+  let r = {};
+  try { r = await (await fetch('/api/roster')).json(); } catch (e) { return; }
+  if (!r.storage_ephemeral) { el.innerHTML = ''; return; }
+  el.innerHTML = `
+    <div class="card" style="border-left:5px solid var(--red);background:#fff5f5">
+      <h2 style="color:var(--red);border-bottom-color:#fecaca">⚠️ Staff you add here will be erased</h2>
+      <p style="font-size:.88rem;line-height:1.6;margin-bottom:10px">
+        This site has no storage volume attached, so the club lives inside the container it runs in.
+        <strong>Every deploy wipes it</strong> — employees, menu, deck layout and sales all reset to empty.
+        That's why the roster keeps emptying itself.
+      </p>
+      <p style="font-size:.88rem;line-height:1.6;margin-bottom:6px"><strong>To fix it permanently:</strong></p>
+      <ol style="font-size:.86rem;line-height:1.7;margin:0 0 10px 20px">
+        <li>Open your hosting dashboard (Railway) → this service → <strong>Volumes</strong></li>
+        <li>Add a volume and mount it at <code>/data</code></li>
+        <li>That's it — the app finds it on its own and moves in on the next start</li>
+      </ol>
+      <p class="range-hint">One more deploy happens when you add the volume, so add it <em>before</em>
+        entering staff you don't want to type twice.</p>
+    </div>`;
+}
+
 function renderEmployees() {
+  renderStorageWarning();
   const tb = document.getElementById('emp-table');
   const emps = poolEmployees();
   tb.innerHTML = emps.length ? emps.map(e => {
