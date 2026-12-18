@@ -184,7 +184,7 @@ function drawGate() {
       <div>${esc(pass.poolName || 'Pool')}</div><h1>${esc(pass.name)}</h1>
       <div>${pass.kind === 'guest' ? 'Guest pass' : 'Member'}${pass.memberNo ? ' · No. ' + esc(pass.memberNo) : ''}${pass.party > 1 ? ' · party of ' + Number(pass.party) : ''}</div>
       <div class="qr"><div id="qr-a"></div><div class="in-color" id="qr-b"></div></div>
-      <div class="hint" id="hint" role="status">${pass.ended === 'left' ? 'Thanks for coming. Show this to staff to come back in.' : pass.ended === 'time' ? 'Your visit time is up. Show this to staff to be scanned in again.' : ''}${pass.ended ? '' : `${t && t.seatLabel ? `Chair ${esc(t.seatLabel)} is booked for you${t.start ? ' from ' + esc(clock(t.start)) : ''}. ` : ''}Show this to staff at the gate. Once they scan it, this page opens up.`}</div>
+      <div class="hint" id="hint" role="status">${pass.ended === 'left' ? 'Thanks for coming. Show this to staff to come back in.' : pass.ended === 'time' ? 'Your visit time is up. Show this to staff to be scanned in again.' : ''}${pass.ended ? '' : `${t && t.seatLabel ? `${(t.seatLabels || [t.seatLabel]).filter(Boolean).length > 1 ? 'Chairs ' + (t.seatLabels || [t.seatLabel]).filter(Boolean).map(esc).join(', ') + ' are' : 'Chair ' + esc(t.seatLabel) + ' is'} booked for you${t.start ? ' from ' + esc(clock(t.start)) : ''}. ` : ''}Show this to staff at the gate. Once they scan it, this page opens up.`}</div>
       ${pass.wallet ? `<a class="cta" href="/pass/${encodeURIComponent(code)}.pkpass">Add to Apple Wallet</a>` : ''}
       <div class="code">${esc(pass.code)}</div>
       <a class="plain" href="/mypass?switch=1">Not you? Sign in again</a></div>`;

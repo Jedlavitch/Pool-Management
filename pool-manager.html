@@ -2349,7 +2349,7 @@ function renderOccupancy() {
     .sort((a, b) => (a.seatLabel || '').localeCompare(b.seatLabel || '', undefined, { numeric:true }));
   document.getElementById('occ-rows').innerHTML = live.length ? live.map(r => `
     <tr>
-      <td><strong>${PD.esc(r.seatLabel || '—')}</strong></td>
+      <td><strong>${PD.esc(r.seatLabels?.join(', ') || r.seatLabel || '—')}</strong></td>
       <td>${PD.esc(r.guestName)}</td>
       <td>${r.party}</td>
       <td>${PD.fmtHM(r.checkedInAt || r.start)}${r.end ? ' – ' + PD.fmtHM(r.end) : ''}</td>

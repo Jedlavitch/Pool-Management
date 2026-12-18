@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="theme-color" content="#fff8ed"/>
+<title>Reserve a chair · Mar A Lavitch</title>
+<link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/>
+<style>
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{padding:18px 20px;background:#fff;border-bottom:1px solid var(--edge);display:flex;align-items:center;gap:12px}header a{color:var(--purple-deep)}header h1{font-size:1.15rem;font-weight:600;margin:0;flex:1}
+main{max-width:760px;margin:0 auto;padding:20px 16px 48px}.card{background:#fff;border:1px solid var(--edge);border-radius:14px;padding:18px;margin:12px 0;box-shadow:0 2px 8px #33202e0a}
+.intro{background:var(--purple-deep);color:#fff}.intro h2{font-size:1.3rem;margin:0 0 6px}.intro p{margin:0;color:#f5e9f0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.grid label,.field label{display:block;font-weight:600;font-size:.88rem;margin-bottom:5px}
+input,select,button{font:inherit}input:not([type=checkbox]),select{width:100%;min-height:46px;border:1px solid var(--field);border-radius:9px;background:#fff;padding:8px 11px;color:var(--ink);font-size:16px}input[type=checkbox]{width:20px;height:20px;accent-color:var(--purple);flex:none}
+button{min-height:46px;padding:10px 15px;border:0;border-radius:9px;background:var(--purple);color:#fff;font-weight:600;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}
+.field{margin-top:14px}.head{display:flex;align-items:center;gap:8px;justify-content:space-between}.head h2{font-size:1.05rem;margin:0}.muted{color:#625663;font-size:.9rem}.seats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:12px}.seat{display:flex;gap:10px;align-items:center;border:1px solid var(--edge);border-radius:9px;padding:11px;background:#fff}.seat:has(input:checked){border-color:var(--purple);background:#fff8fc}.seat.off{opacity:.55;background:#f5f1f3}.seat span{flex:1}.seat small{display:block;color:#625663;font-size:.8rem}.actions{display:flex;gap:10px;align-items:center;margin-top:16px;flex-wrap:wrap}.status{min-height:1.5em;color:#625663}.status.error{color:#a51d2d}.status.good{color:#17633c}.back{font-size:.9rem}.hidden{display:none!important}
+@media(max-width:480px){header{padding-top:calc(14px + env(safe-area-inset-top))}.card{padding:15px}}
+</style>
+</head>
+<body>
+<header><a href="/" aria-label="Home">← Home</a><h1 id="pool-name">Mar A Lavitch</h1></header>
+<main>
+  <section class="card intro"><h2>Reserve chairs</h2><p>Choose a date and time to see which chairs are open. You can reserve several chairs for one group.</p></section>
+  <form id="booking-form">
+    <section class="card">
+      <div class="grid">
+        <div id="pool-field"><label for="pool">Pool</label><select id="pool"></select></div>
+        <div><label for="day">Date</label><input id="day" type="date" required/></div>
+        <div><label for="start">From</label><input id="start" type="time" value="10:00" required/></div>
+        <div><label for="end">Until</label><input id="end" type="time" value="12:00" required/></div>
+        <div><label for="party">People</label><input id="party" type="number" min="1" max="30" value="2" required/></div>
+      </div>
+      <div class="actions"><button type="button" id="check">Check availability</button><span id="avail-status" class="status" role="status"></span></div>
+      <div class="field"><div class="head"><h2>Chair availability</h2><span class="muted" id="selection"></span></div><div id="seats" class="seats"></div></div>
+    </section>
+    <section class="card">
+      <h2 style="font-size:1.05rem;margin:0 0 10px">Your details</h2>
+      <div class="grid">
+        <div><label for="name">Name</label><input id="name" maxlength="60" autocomplete="name" required/></div>
+        <div><label for="phone">Phone</label><input id="phone" type="tel" autocomplete="tel" placeholder="Area code + number" required/></div>
+      </div>
+      <p class="muted" style="margin:10px 0 0">We’ll use your name and phone to find the booking when you arrive. A staff member still checks you in.</p>
+      <div class="actions"><button id="book" type="submit" disabled>Reserve chairs</button><span id="book-status" class="status" role="status"></span></div>
+    </section>
+  </form>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const qs = new URLSearchParams(location.search); let POOL = Number(qs.get('pool')) || null;
+let DATA = null, checked = false, busy = false;
+const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today = new Date(); today.setMinutes(today.getMinutes()-today.getTimezoneOffset());
+const ymd = d => d.toISOString().slice(0,10);
+const minDay = ymd(today); const max = new Date(today); max.setDate(max.getDate()+60);
+$('day').min=minDay; $('day').max=ymd(max); const tomorrow=new Date(today); tomorrow.setDate(tomorrow.getDate()+1); $('day').value=ymd(tomorrow);
+async function refreshAvailability() {
+  if (busy) return; busy=true; checked=false; $('book').disabled=true;
+  $('avail-status').className='status'; $('avail-status').textContent='Checking…';
+  $('seats').innerHTML=''; $('selection').textContent='';
+  const params = new URLSearchParams({date:$('day').value,start:$('start').value,end:$('end').value});
+  if (POOL) params.set('pool',POOL);
+  try {
+    const r=await (await fetch('/api/guest/seats?'+params,{cache:'no-store'})).json();
+    if (!r.ok) throw new Error(r.error||'Could not check availability.');
+    DATA=r; $('pool-name').textContent=r.pool.name||'Mar A Lavitch';
+    const seats=r.seats||[];
+    $('seats').innerHTML=seats.length?seats.map(s=>`<label class="seat ${s.available?'':'off'}"><input type="checkbox" value="${s.id}" data-capacity="${s.capacity}" ${s.available?'':'disabled'} onchange="updateSelection()"/><span><b>${esc(s.label)}</b><small>Seats ${s.capacity}${s.available?'':' · unavailable'}</small></span></label>`).join(''):'<p class="muted">No bookable chairs are set up yet.</p>';
+    checked=true;
+    $('avail-status').textContent=seats.filter(s=>s.available).length+' of '+seats.length+' chairs available for this time.';
+    updateSelection();
+  } catch(e) { $('avail-status').className='status error'; $('avail-status').textContent=e.message; }
+  finally {busy=false;}
+}
+async function loadPools() {
+  const r=await (await fetch('/api/guest/pools',{cache:'no-store'})).json();
+  if (!r.ok || !r.pools?.length) throw new Error('No pools are available to book yet.');
+  $('pool').innerHTML=r.pools.map(p=>`<option value="${p.id}">${esc(p.name||'Pool')}</option>`).join('');
+  if (POOL && r.pools.some(p=>Number(p.id)===POOL)) $('pool').value=String(POOL);
+  else POOL=Number($('pool').value);
+  $('pool-field').hidden=r.pools.length<2;
+  $('pool').onchange=()=>{POOL=Number($('pool').value);refreshAvailability();};
+}
+function updateSelection() {
+  const selected=[...$('seats').querySelectorAll('input:checked')];
+  const capacity=selected.reduce((sum,x)=>sum+Number(x.dataset.capacity||1),0);
+  $('selection').textContent=selected.length?`${selected.length} chair${selected.length===1?'':'s'} · seats ${capacity}`:'';
+  $('book').disabled=!checked||!selected.length||capacity<Number($('party').value||1);
+}
+['day','start','end'].forEach(id=>$(id).addEventListener('change',refreshAvailability));
+$('party').addEventListener('input',updateSelection); $('check').onclick=refreshAvailability;
+$('booking-form').onsubmit=async e=>{
+  e.preventDefault(); if (!checked) return refreshAvailability();
+  const seatIds=[...$('seats').querySelectorAll('input:checked')].map(x=>Number(x.value));
+  if (!seatIds.length) return;
+  $('book').disabled=true; $('book-status').className='status'; $('book-status').textContent='Saving…';
+  try {
+    const r=await (await fetch('/api/guest/reservation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({poolId:DATA.pool.id,seatIds,date:$('day').value,start:$('start').value,end:$('end').value,party:Number($('party').value),guestName:$('name').value,phone:$('phone').value})})).json();
+    if (!r.ok) throw new Error(r.error||'Could not save the reservation.');
+    const b=r.reservation; $('book-status').className='status good'; $('book-status').textContent=`Reserved ${b.seatLabels.join(', ')} for ${b.date}, ${b.start}–${b.end}. Please check in with staff when you arrive.`;
+    checked=false; $('seats').querySelectorAll('input').forEach(x=>x.disabled=true); $('selection').textContent='';
+  } catch(err) { $('book-status').className='status error'; $('book-status').textContent=err.message; await refreshAvailability(); }
+};
+loadPools().then(refreshAvailability).catch(e=>{$('avail-status').className='status error';$('avail-status').textContent=e.message;});
+</script>
+</body>
+</html>

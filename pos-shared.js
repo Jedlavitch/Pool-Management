@@ -535,13 +535,21 @@ function liveReservations(reservations, poolId, dateStr) {
     (r.status === 'reserved' || r.status === 'active'));
 }
 
+function reservationSeatIds(r) {
+  const ids = Array.isArray(r && r.seatIds) ? [...r.seatIds] : [];
+  if (r && r.seatId != null && !ids.some(id => String(id) === String(r.seatId))) ids.unshift(r.seatId);
+  return ids;
+}
+
 /* seatId -> reservation, for fast map colouring. */
 function seatReservationMap(reservations, poolId, dateStr) {
   const map = {};
   liveReservations(reservations, poolId, dateStr).forEach(r => {
-    const cur = map[r.seatId];
-    // An active guest always wins over a later booking on the same chair
-    if (!cur || (cur.status !== 'active' && r.status === 'active')) map[r.seatId] = r;
+    reservationSeatIds(r).forEach(id => {
+      const cur = map[id];
+      // An active guest always wins over a later booking on the same chair
+      if (!cur || (cur.status !== 'active' && r.status === 'active')) map[id] = r;
+    });
   });
   return map;
 }
@@ -704,7 +712,7 @@ global.PoolDeck = {
   MODIFIERS, modsFor,
   SQUARE, squareChargeUrl, squareReturn, squareErrorText,
   meta, money, parseMoney, esc, renderMap, LayoutEditor,
-  liveReservations, seatReservationMap, seatTabMap, occupancy, cartTotals,
+  liveReservations, reservationSeatIds, seatReservationMap, seatTabMap, occupancy, cartTotals,
   todayStr, nowHM, fmtHM, minutesLeft,
 };
 

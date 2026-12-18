@@ -20,6 +20,7 @@ Then open **http://localhost:8765**.
 | **Bar** | `/bar-stock` | Managers, bartenders, cashiers: stock, drinks, what moved and why |
 | **Bar orders screen** | `/kds?station=bar` | The tablet behind the bar |
 | **Customer bar ordering** | `/bar` | Guests on their own phones, no sign-in |
+| **Chair schedule** | `/book` | Guests check availability and reserve one or more chairs |
 | **Scan-to-log QR** | `/print-qr` | A printable poster guards scan to clock in |
 
 Guards on the same Wi-Fi reach it at the address the management app displays — the server
@@ -41,6 +42,10 @@ resolves its own LAN IP and `.local` hostname so you don't have to look either o
 - Clock in/out with an optional photo, a live "currently on site" board, and hours summaries
 - Breaks: management assigns them, staff start and end them from their own phone
 
+**Seat scheduling**
+- Guests can check chair availability by date and time and reserve several chairs together
+- Staff can add chairs to a booking from the deck map; checking a guest out also closes their pass view
+
 **Deck & point of sale**
 - A drag-to-arrange deck map — loungers, cabanas, daybeds, tables, umbrellas — rendered
   identically on a manager's desktop and a guard's phone by the shared `pos-shared.js`
@@ -49,6 +54,7 @@ resolves its own LAN IP and `.local` hostname so you don't have to look either o
 
 **Bar**
 - Stock counted in ounces, cans or bottles, with a low-stock warning
+- Staff can review the shelves with their phone camera and save on-hand counts to stock history
 - Each drink lists what it uses, so every sale lowers the count by itself. Voiding an
   order puts it back only if nobody had started making it
 - Guests get a pass (`/mypass`). Once staff scan it, `/pass` opens photos, menu, events and information, all set under Management > Guest experience.

@@ -177,6 +177,7 @@ def is_legacy_password(stored):
 MAX_BODY = 25 * 1024 * 1024
 FAIL_LIMIT, FAIL_WINDOW = 10, 600
 _FAILS = {}
+_BOOKING_HITS = {}
 
 
 def too_many_fails(key, limit=FAIL_LIMIT):
@@ -191,6 +192,15 @@ def too_many_fails(key, limit=FAIL_LIMIT):
 
 def note_fail(key):
     _FAILS.setdefault(key, []).append(time.time())
+
+def too_many_bookings(ip, limit=30):
+    now = time.time()
+    recent = [t for t in _BOOKING_HITS.get(ip, []) if now - t < 3600]
+    _BOOKING_HITS[ip] = recent
+    return len(recent) >= limit
+
+def note_booking(ip):
+    _BOOKING_HITS.setdefault(ip, []).append(time.time())
 
 
 def make_token(emp_id):
@@ -229,6 +239,7 @@ PUBLIC_API = ('/api/roster', '/api/auth', '/api/logout', '/api/guest/signin',
               # hands back only what a person holding a chair's QR code should
               # see — never /api/data, which is the whole club at once.
               '/api/guest/menu', '/api/guest/order', '/api/guest/ticket',
+              '/api/guest/pools', '/api/guest/seats', '/api/guest/reservation',
               # A guest's own pass. The code in the URL is the credential, and
               # the answer is one household's name and today's chair — nothing
               # about anyone else.
@@ -491,7 +502,7 @@ def next_ticket_num(data, pool_id):
 # and every sale takes its recipe off the shelf. Items without one aren't tracked.
 STATIONS = ('kitchen', 'bar')
 BAR_ROLES = MANAGEMENT_ROLES + ('Bartender', 'Cashier')
-BAR_API = ('/api/bar', '/api/inventory/adjust', '/api/bar/open')
+BAR_API = ('/api/bar', '/api/inventory/adjust', '/api/inventory/counts', '/api/bar/open')
 LOG_KEEP = 2000
 
 
@@ -622,6 +633,22 @@ def overlaps(a_start, a_end, b_start, b_end):
     if b2 is None:
         b2 = 24 * 60
     return a1 < b2 and b1 < a2
+
+def reservation_seat_ids(res):
+    """Every chair held by a reservation, including older one-chair records."""
+    ids = list(res.get('seatIds') or [])
+    if res.get('seatId') is not None and all(str(x) != str(res['seatId']) for x in ids):
+        ids.insert(0, res['seatId'])
+    return ids
+
+def reservation_clash(data, pool_id, date_str, seat_ids, start, end, ignore_id=None):
+    wanted = {str(x) for x in seat_ids}
+    return next((r for r in data.get('reservations', [])
+                 if str(r.get('poolId')) == str(pool_id) and r.get('date') == date_str
+                 and r.get('status') in ('reserved', 'active')
+                 and r.get('id') != ignore_id
+                 and wanted.intersection(str(x) for x in reservation_seat_ids(r))
+                 and overlaps(r.get('start'), r.get('end'), start, end)), None)
 
 def money_str(cents):
     return '${:,.2f}'.format((cents or 0) / 100.0)
@@ -1208,6 +1235,46 @@ class Handler(BaseHTTPRequestHandler):
             })
             return
 
+        if p == '/api/guest/pools':
+            d = load_data()
+            self.send_json({'ok': True, 'pools': [{'id': x['id'], 'name': x.get('name', '')}
+                                                   for x in d.get('pools', [])]})
+            return
+
+        if p == '/api/guest/seats':
+            # Public schedule view: show only the chair names, capacities and
+            # whether they are free for the requested window.
+            d = load_data()
+            q = parse_qs(urlparse(self.path).query)
+            pool_id = _int_or_none((q.get('pool') or [None])[0])
+            if pool_id is None and len(d.get('pools', [])) == 1:
+                pool_id = d['pools'][0]['id']
+            date_str = (q.get('date') or [''])[0]
+            start, end = (q.get('start') or [''])[0], (q.get('end') or [''])[0]
+            if not is_day(date_str) or not is_clock(start) or not is_clock(end) or to_minutes(start) >= to_minutes(end):
+                self.send_json({'ok': False, 'error': 'Choose a date and a valid start and end time.'}, 400); return
+            day = datetime.strptime(date_str, '%Y-%m-%d').date()
+            today = datetime.now().date()
+            if day < today or day > today + timedelta(days=60):
+                self.send_json({'ok': False, 'error': 'Choose a date within the next 60 days.'}, 400); return
+            if day == today and to_minutes(start) <= to_minutes(datetime.now().strftime('%H:%M')):
+                self.send_json({'ok': False, 'error': 'Choose a start time that is still ahead.'}, 400); return
+            pool = next((x for x in d.get('pools', []) if x['id'] == pool_id), None)
+            if not pool:
+                self.send_json({'ok': False, 'error': 'Unknown pool'}, 404); return
+            layout = next((l for l in d.get('layouts', []) if l.get('poolId') == pool_id), None) or {}
+            capacities = {'lounger': 1, 'chair': 1, 'daybed': 2, 'table': 4, 'cabana': 6}
+            seats = []
+            for seat in layout.get('seats') or []:
+                if seat.get('bookable') is False or seat.get('type') not in BOOKABLE_TYPES or not seat.get('label'):
+                    continue
+                clash = reservation_clash(d, pool_id, date_str, [seat['id']], start, end)
+                seats.append({'id': seat['id'], 'label': seat['label'],
+                              'capacity': capacities.get(seat.get('type'), 1), 'available': clash is None})
+            self.send_json({'ok': True, 'pool': {'id': pool_id, 'name': pool.get('name', '')},
+                            'date': date_str, 'start': start, 'end': end, 'seats': seats})
+            return
+
         if p == '/api/guest/menu':
             # Everything a phone at chair A7 needs to draw a menu, and nothing
             # else: no staff, no sales, no other guests' orders.
@@ -1268,6 +1335,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if p in ('/order', '/guest', '/guest.html', '/drinks'):
             serve_file(self, 'guest.html')
+        elif p in ('/book', '/reserve', '/booking', '/booking.html'):
+            serve_file(self, 'booking.html')
         elif p in ('/bar', '/bar.html'):
             # Customers' own page. It only ever talks to /api/guest/*.
             serve_file(self, 'bar.html')
@@ -1334,6 +1403,8 @@ class Handler(BaseHTTPRequestHandler):
                             # asking a guest where they are sitting when a staff
                             # member has already scanned them into a chair.
                             'today': ({'seatId': res.get('seatId'), 'seatLabel': res.get('seatLabel', ''),
+                                       'seatIds': reservation_seat_ids(res),
+                                       'seatLabels': res.get('seatLabels') or [res.get('seatLabel', '')],
                                        'start': res.get('start', ''),
                                        'status': res.get('status')} if res else None),
                             'checkedIn': here, 'ended': ended,
@@ -1456,6 +1527,24 @@ class Handler(BaseHTTPRequestHandler):
                 # With the token a guard could "tap" a tag from home.
                 out['tags'] = [{k: t.get(k) for k in ('id', 'name', 'poolId')} for t in d.get('tags', [])]
             self.send_json(out)
+        elif p == '/api/checked-in':
+            q = parse_qs(urlparse(self.path).query)
+            pool_id = _int_or_none((q.get('poolId') or [None])[0])
+            d = load_data()
+            user = self.current_user() or {}
+            if pool_id is None or (user.get('role') not in MANAGEMENT_ROLES
+                                   and str(pool_id) not in {str(x) for x in (user.get('poolIds') or [])}):
+                self.send_json({'ok': False, 'error': 'Choose a pool you are staffed at.'}, 403); return
+            people = []
+            for rec in d.get('passes', []):
+                if rec.get('poolId') != pool_id or not rec.get('active', True) or not checked_in(d, rec):
+                    continue
+                booking = pass_booking(d, rec, pool_id)
+                people.append({'id': rec['id'], 'name': rec.get('name', ''),
+                               'seatId': booking.get('seatId') if booking else None,
+                               'seatLabel': booking.get('seatLabel', '') if booking else ''})
+            people.sort(key=lambda x: x['name'].casefold())
+            self.send_json({'ok': True, 'people': people})
         elif p == '/api/orders':
             # Lightweight feed for the kitchen display and the waiters' status card.
             # Both poll it every few seconds, so it stays far smaller than /api/data.
@@ -2255,6 +2344,27 @@ class Handler(BaseHTTPRequestHandler):
             save_data(data)
             self.send_json({'ok': True, 'item': item})
 
+        elif p == '/api/inventory/counts':
+            counts = body.get('counts')
+            if not isinstance(counts, list) or len(counts) > 100:
+                self.send_json({'ok': False, 'error': 'Send a valid list of stock counts.'}, 400); return
+            seen, updates = set(), []
+            for row in counts:
+                item = next((i for i in data.get('inventory', [])
+                             if str(i.get('id')) == str((row or {}).get('id'))
+                             and str(i.get('poolId')) == str(body.get('poolId'))), None)
+                amount = to_amount((row or {}).get('amount'))
+                if not item or item['id'] in seen or amount is None or amount < 0:
+                    self.send_json({'ok': False, 'error': 'One of those counts is invalid. Refresh stock and try again.'}, 400); return
+                seen.add(item['id']); updates.append((item, amount))
+            if not updates:
+                self.send_json({'ok': False, 'error': 'Enter at least one count.'}, 400); return
+            by = (self.current_user() or {}).get('name', '')
+            for item, amount in updates:
+                move_stock(data, item, amount - item.get('qty', 0), 'count', by, 'Camera-assisted staff inventory')
+            save_data(data)
+            self.send_json({'ok': True, 'count': len(updates)})
+
         elif p == '/api/inventory/delete':
             data['inventory'] = [i for i in data['inventory'] if i['id'] != body.get('id')]
             for m in data['menu']:
@@ -2329,6 +2439,68 @@ class Handler(BaseHTTPRequestHandler):
             if not hit:
                 self.send_json({'ok': False, 'error': "We couldn't match that. Check with the front desk — they can send your pass again."}, 404); return
             self.send_json({'ok': True, 'code': hit['code'], 'name': hit['name']})
+
+        elif p == '/api/guest/reservation':
+            # Customers can reserve chairs without an account. Keep this write
+            # narrow: a named party, a real pool and published chairs only.
+            phone = phone_digits(body.get('phone'))
+            guest_name = short_text(body.get('guestName'), 60)
+            pool_id = _int_or_none(body.get('poolId'))
+            date_str = body.get('date') or ''
+            start, end = body.get('start') or '', body.get('end') or ''
+            try: party = int(body.get('party') or 1)
+            except (TypeError, ValueError): party = 0
+            if not guest_name or not phone:
+                self.send_json({'ok': False, 'error': 'Enter your name and a phone number with area code.'}, 400); return
+            client_ip = self.client_address[0]
+            if too_many_bookings(client_ip):
+                self.send_json({'ok': False, 'error': 'Too many reservations from this connection in the last hour. Please try again later.'}, 429); return
+            if not is_day(date_str) or not is_clock(start) or not is_clock(end) or to_minutes(start) >= to_minutes(end):
+                self.send_json({'ok': False, 'error': 'Choose a valid date and time window.'}, 400); return
+            day, today = datetime.strptime(date_str, '%Y-%m-%d').date(), datetime.now().date()
+            if day < today or day > today + timedelta(days=60):
+                self.send_json({'ok': False, 'error': 'Choose a date within the next 60 days.'}, 400); return
+            if day == today and to_minutes(start) <= to_minutes(datetime.now().strftime('%H:%M')):
+                self.send_json({'ok': False, 'error': 'Choose a start time that is still ahead.'}, 400); return
+            if party < 1 or party > 30:
+                self.send_json({'ok': False, 'error': 'Party size must be between 1 and 30.'}, 400); return
+            pool = next((x for x in data.get('pools', []) if x['id'] == pool_id), None)
+            if not pool:
+                self.send_json({'ok': False, 'error': 'Unknown pool'}, 404); return
+            layout = next((l for l in data.get('layouts', []) if l.get('poolId') == pool_id), None) or {}
+            seats_by_id = {str(s['id']): s for s in (layout.get('seats') or [])
+                           if s.get('bookable') is not False and s.get('type') in BOOKABLE_TYPES and s.get('label')}
+            raw_ids = body.get('seatIds')
+            if not isinstance(raw_ids, list) or not raw_ids or len(raw_ids) > 10:
+                self.send_json({'ok': False, 'error': 'Choose one or more available chairs.'}, 400); return
+            seat_ids = list(dict.fromkeys(str(x) for x in raw_ids))
+            if any(x not in seats_by_id for x in seat_ids):
+                self.send_json({'ok': False, 'error': 'One of those chairs is no longer available.'}, 409); return
+            caps = {'lounger': 1, 'chair': 1, 'daybed': 2, 'table': 4, 'cabana': 6}
+            if sum(caps.get(seats_by_id[x].get('type'), 1) for x in seat_ids) < party:
+                self.send_json({'ok': False, 'error': 'Choose enough chairs for everyone in your party.'}, 400); return
+            clash = reservation_clash(data, pool_id, date_str, seat_ids, start, end)
+            if clash:
+                self.send_json({'ok': False, 'error': f"{clash.get('seatLabel') or 'A chair'} was just reserved. Refresh availability and try again."}, 409); return
+            seats = [seats_by_id[x] for x in seat_ids]
+            labels = [str(s.get('label') or '') for s in seats]
+            linked = next((x for x in data.get('passes', []) if x.get('active', True)
+                           and x.get('poolId') == pool_id and phone_digits(x.get('phone')) == phone
+                           and name_words(x.get('name')) == name_words(guest_name)), None)
+            res = {
+                'id': ts(), 'poolId': pool_id, 'seatId': seats[0]['id'],
+                'seatIds': [s['id'] for s in seats], 'seatLabel': labels[0], 'seatLabels': labels,
+                'guestName': guest_name, 'party': party, 'phone': phone, 'note': '',
+                'date': date_str, 'start': start, 'end': end, 'status': 'reserved',
+                'empId': '', 'empName': 'Customer booking',
+                'created': datetime.now().strftime('%Y-%m-%d %H:%M'), 'checkedInAt': None,
+                'checkedOutAt': None, 'source': 'guest', 'passId': linked.get('id') if linked else None,
+            }
+            data.setdefault('reservations', []).insert(0, res)
+            note_booking(client_ip)
+            save_data(data)
+            self.send_json({'ok': True, 'reservation': {'guestName': guest_name, 'date': date_str,
+                            'start': start, 'end': end, 'seatLabels': labels, 'party': party}})
 
         elif p == '/api/guest/pass':
             # A guest making their own pass. Off until a manager turns it on, and
@@ -2598,12 +2770,12 @@ class Handler(BaseHTTPRequestHandler):
             # Today's booking for this pass, if any
             res = pass_booking(data, rec, pool_id)
             layout = next((l for l in data.get('layouts', []) if l.get('poolId') == pool_id), None)
-            taken = {r.get('seatId') for r in data.get('reservations', [])
-                     if r.get('date') == today_str and r.get('status') in ('reserved', 'active')
-                     and r.get('seatId') is not None}
+            taken = {str(seat_id) for r in data.get('reservations', [])
+                     if r.get('poolId') == pool_id and r.get('date') == today_str and r.get('status') in ('reserved', 'active')
+                     for seat_id in reservation_seat_ids(r)}
             free = [{'id': s['id'], 'label': s.get('label', ''), 'type': s.get('type', '')}
                     for s in ((layout or {}).get('seats') or [])
-                    if s.get('type') in BOOKABLE_TYPES and s['id'] not in taken]
+                    if s.get('type') in BOOKABLE_TYPES and str(s['id']) not in taken]
             save_data(data)
             self.send_json({
                 'ok': True, 'pass': rec, 'reservation': res,
@@ -2633,24 +2805,40 @@ class Handler(BaseHTTPRequestHandler):
             seat_id = body.get('seatId')
             res = pass_booking(data, rec, body.get('poolId'))
             now_hm = datetime.now().strftime('%H:%M')
-            clash = next((r for r in data.get('reservations', [])
-                          if r.get('seatId') == seat_id and r.get('date') == today_str
-                          and r.get('status') in ('reserved', 'active')
-                          and r is not res), None)
+            clash = reservation_clash(data, body.get('poolId'), today_str,
+                                      [seat_id] if seat_id is not None else [], now_hm, '',
+                                      ignore_id=(res or {}).get('id'))
             # No seat is fine: they are checked in and simply have no chair.
             if clash and seat_id is not None:
                 self.send_json({'ok': False, 'error': f"That chair is already {clash.get('guestName') or 'taken'}."}, 409); return
             if res:
                 res['passId'] = pass_id
                 if seat_id is not None:
+                    prior_ids = reservation_seat_ids(res)
+                    prior_labels = list(res.get('seatLabels') or ([res.get('seatLabel', '')] if prior_ids else []))
+                    if any(str(x) == str(seat_id) for x in prior_ids):
+                        pairs = [(x, prior_labels[i] if i < len(prior_labels) else '') for i, x in enumerate(prior_ids)]
+                        pairs.sort(key=lambda pair: str(pair[0]) != str(seat_id))
+                        res['seatIds'] = [x for x, _ in pairs]
+                        res['seatLabels'] = [label for _, label in pairs]
+                    else:
+                        res['seatIds'] = [seat_id]
+                        res['seatLabels'] = [body.get('seatLabel', '')]
                     res['seatId'] = seat_id
                     res['seatLabel'] = body.get('seatLabel', '')
+                else:
+                    res['seatId'] = None
+                    res['seatLabel'] = ''
+                    res['seatIds'] = []
+                    res['seatLabels'] = []
                 res['status'] = 'active'
                 res['checkedInAt'] = res.get('checkedInAt') or now_hm
             else:
                 res = {
                     'id': ts(), 'poolId': body.get('poolId'), 'passId': pass_id,
                     'seatId': seat_id, 'seatLabel': body.get('seatLabel', ''),
+                    'seatIds': [seat_id] if seat_id is not None else [],
+                    'seatLabels': [body.get('seatLabel', '')] if seat_id is not None else [],
                     'guestName': rec['name'], 'party': rec.get('party', 1),
                     'phone': rec.get('phone', ''), 'note': 'Walk-in, scanned at the gate',
                     'date': today_str, 'start': now_hm, 'end': '',
@@ -2667,19 +2855,26 @@ class Handler(BaseHTTPRequestHandler):
         elif p == '/api/reservation':
             seat_id = body.get('seatId')
             date_str = body.get('date') or datetime.now().strftime('%Y-%m-%d')
-            # One live booking per chair per day — reject a double-book outright
-            clash = next((r for r in data.get('reservations', [])
-                          if r.get('seatId') == seat_id and r.get('date') == date_str
-                          and r.get('status') in ('reserved', 'active')
-                          and overlaps(r.get('start'), r.get('end'), body.get('start'), body.get('end'))), None)
+            seat_ids = body.get('seatIds') if isinstance(body.get('seatIds'), list) else [seat_id]
+            seat_ids = list(dict.fromkeys(x for x in seat_ids if x is not None))
+            if seat_id is not None and all(str(x) != str(seat_id) for x in seat_ids):
+                seat_ids.insert(0, seat_id)
+            layout = next((l for l in data.get('layouts', []) if l.get('poolId') == body.get('poolId')), None) or {}
+            seats_by_id = {str(s['id']): s for s in (layout.get('seats') or [])
+                           if s.get('bookable') is not False and s.get('type') in BOOKABLE_TYPES}
+            if not seat_ids or any(str(x) not in seats_by_id for x in seat_ids):
+                self.send_json({'ok': False, 'error': 'Choose one or more chairs from the deck.'}, 400); return
+            clash = reservation_clash(data, body.get('poolId'), date_str, seat_ids,
+                                      body.get('start') or datetime.now().strftime('%H:%M'), body.get('end') or '')
             if clash:
                 self.send_json({'ok': False, 'error': f"That chair is already booked for {clash.get('guestName') or 'a guest'} at that time."}, 409)
                 return
+            labels = [str(seats_by_id[str(x)].get('label') or '') for x in seat_ids]
             res = {
                 'id': ts(),
                 'poolId': body.get('poolId'),
-                'seatId': seat_id,
-                'seatLabel': body.get('seatLabel', ''),
+                'seatId': seat_ids[0], 'seatIds': seat_ids,
+                'seatLabel': labels[0] or body.get('seatLabel', ''), 'seatLabels': labels,
                 'guestName': (body.get('guestName') or '').strip() or 'Guest',
                 'party': max(1, int(body.get('party') or 1)),
                 'phone': (body.get('phone') or '').strip(),
@@ -2707,8 +2902,14 @@ class Handler(BaseHTTPRequestHandler):
                 res['status'] = 'active'
                 res['checkedInAt'] = datetime.now().strftime('%H:%M')
             elif action == 'checkout':
+                linked_guests = [guest for guest in data.get('passes', [])
+                                 if guest.get('active', True) and (guest.get('id') == res.get('passId')
+                                 or pass_booking(data, guest, res.get('poolId')) is res)]
                 res['status'] = 'done'
                 res['checkedOutAt'] = datetime.now().strftime('%H:%M')
+                left_at = datetime.now().strftime('%Y-%m-%d %H:%M')
+                for guest in linked_guests:
+                    guest['leftAt'] = left_at
             elif action == 'cancel':
                 res['status'] = 'cancelled'
             for k in ('guestName', 'party', 'phone', 'note', 'start', 'end'):
@@ -2716,6 +2917,21 @@ class Handler(BaseHTTPRequestHandler):
                     res[k] = body[k]
             if 'party' in body:
                 res['party'] = max(1, int(body.get('party') or 1))
+            if 'seatIds' in body:
+                layout = next((l for l in data.get('layouts', []) if l.get('poolId') == res.get('poolId')), None) or {}
+                seats_by_id = {str(s['id']): s for s in (layout.get('seats') or [])
+                               if s.get('bookable') is not False and s.get('type') in BOOKABLE_TYPES}
+                seat_ids = list(dict.fromkeys(body.get('seatIds') or []))
+                if not seat_ids or any(str(x) not in seats_by_id for x in seat_ids):
+                    self.send_json({'ok': False, 'error': 'Choose one or more chairs from the deck.'}, 400); return
+                clash = reservation_clash(data, res.get('poolId'), res.get('date'), seat_ids,
+                                          body.get('start', res.get('start')), body.get('end', res.get('end')),
+                                          ignore_id=res.get('id'))
+                if clash:
+                    self.send_json({'ok': False, 'error': f"That chair is already booked for {clash.get('guestName') or 'a guest'} at that time."}, 409); return
+                labels = [str(seats_by_id[str(x)].get('label') or '') for x in seat_ids]
+                res.update(seatId=seat_ids[0], seatIds=seat_ids,
+                           seatLabel=labels[0], seatLabels=labels)
             save_data(data)
             self.send_json({'ok': True, 'reservation': res})
 
@@ -2787,6 +3003,14 @@ class Handler(BaseHTTPRequestHandler):
         elif p == '/api/order':
             pool = next((x for x in data.get('pools', []) if x['id'] == body.get('poolId')), None)
             tax_rate = float((pool or {}).get('tax_rate') or 0.0)
+            guest_pass = None
+            if body.get('passId') is not None:
+                guest_pass = next((x for x in data.get('passes', [])
+                                   if str(x.get('id')) == str(body.get('passId'))
+                                   and x.get('poolId') == body.get('poolId')
+                                   and x.get('active', True)), None)
+                if not guest_pass or not checked_in(data, guest_pass):
+                    self.send_json({'ok': False, 'error': 'That guest is no longer checked in. Refresh the guest list.'}, 409); return
             menu_by_id = {m['id']: m for m in data.get('menu', [])}
             lines, subtotal, taxable_base = [], 0, 0
             for li in body.get('items', []):
@@ -2826,7 +3050,8 @@ class Handler(BaseHTTPRequestHandler):
                 'poolId': body.get('poolId'),
                 'seatId': body.get('seatId'),
                 'seatLabel': body.get('seatLabel', ''),
-                'guestName': (body.get('guestName') or '').strip(),
+                'guestName': (guest_pass.get('name') if guest_pass else (body.get('guestName') or '').strip()),
+                'passId': guest_pass.get('id') if guest_pass else None,
                 'items': lines,
                 'subtotal': subtotal, 'taxRate': tax_rate, 'tax': tax, 'tip': tip, 'total': total,
                 'payment': payment,

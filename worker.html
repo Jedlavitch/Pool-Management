@@ -952,6 +952,7 @@ header::after{top:0;bottom:auto;height:3px}
   <div id="home-kitchen"></div>
   <div id="home-breaks"></div>
   <div id="home-today"></div>
+  <button class="btn-next" id="home-stock-link" style="display:none;width:100%;margin:12px 0" onclick="openStockCount()">Camera inventory</button>
   <div class="acct"><span>Signed in as <b id="acct-name"></b></span><button onclick="logout()">Sign out</button></div>
   <button class="logout-link" onclick="switchPool()" style="color:var(--blue)">Switch pool</button>
 </div>
@@ -996,6 +997,7 @@ header::after{top:0;bottom:auto;height:3px}
     <button id="seg-tabs" onclick="setPosView('tabs')">Open tabs <span id="tabs-n"></span></button>
   </div>
   <div id="pos-new">
+    <div id="pos-guest-chip"></div>
     <div id="pos-seat-chip"></div>
     <div class="cat-chips" id="cat-chips"></div>
     <div class="menu-grid" id="menu-grid"></div>
@@ -1095,6 +1097,21 @@ header::after{top:0;bottom:auto;height:3px}
 <div class="screen" id="screen-clockout">
   <div class="prog-bar"><div class="prog-fill" id="co-prog"></div></div>
   <div id="co-steps"></div>
+</div>
+
+<!-- ── CHEMICALS ──────────────────────────────────────────────────────── -->
+<div class="screen" id="screen-inventory">
+  <p class="greeting" style="margin-bottom:3px">Camera inventory</p>
+  <p class="sub-greeting">Use the camera to review the shelf, enter each on-hand count, and save it to bar stock history.</p>
+  <div class="card" style="margin:12px 0">
+    <label for="inventory-photo" class="btn-next" style="display:block;text-align:center">Open camera / choose a shelf photo</label>
+    <input id="inventory-photo" type="file" accept="image/*" capture="environment" style="position:absolute;left:-9999px"/>
+    <img id="inventory-preview" alt="Shelf photo preview" hidden style="max-width:100%;max-height:260px;margin:12px auto 0;border-radius:10px"/>
+    <p class="muted" style="font-size:.78rem;margin-top:8px">The photo stays on this device. Counts and staff name are saved to stock history.</p>
+  </div>
+  <div id="inventory-counts"><p class="empty">Loading stock…</p></div>
+  <button class="btn-next" style="width:100%;margin-top:12px" onclick="saveStockCounts()">Save counts</button>
+  <button class="logout-link" onclick="showTab('home')">← Back to home</button>
 </div>
 
 <!-- ── CHEMICALS ──────────────────────────────────────────────────────── -->
@@ -1375,7 +1392,7 @@ const SCREEN_TITLES = {
   clockin:'Clock in', clockout:'Clock out', request:'Request time', result:'All set',
   name:'Sign in', password:'Sign in', pool:'Choose pool',
   deck:'Chairs', order:'Orders', cart:'Checkout', receipt:'Payment complete',
-  menued:'Edit menu', layout:'Edit deck layout', scan:'Scan a pass',
+  menued:'Edit menu', layout:'Edit deck layout', scan:'Scan a pass', inventory:'Camera inventory',
 };
 function setHeader(id) {
   const el = document.getElementById('hdr-title');
@@ -1386,6 +1403,7 @@ function show(id) {
   // The camera keeps running otherwise — a green light on a phone in someone's
   // pocket, and a battery drain nobody connects back to this app.
   if (id !== 'scan' && typeof stopScan === 'function') stopScan();
+  if (id !== 'inventory' && typeof stopStockCamera === 'function') stopStockCamera();
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById('screen-'+id).classList.add('active');
   window.scrollTo(0, 0);
@@ -1416,6 +1434,62 @@ function showTab(name) {
   if (name === 'chemicals') {
     resetChem();
     renderTagGate();
+  }
+}
+
+// ══ Camera-assisted bar inventory ═════════════════════════════════════════
+let stockPhotoUrl = null, stockCountBusy = false;
+function stopStockCamera() {
+  // The native capture control opens and closes the camera itself. Revoke the
+  // temporary preview URL when staff leave this screen.
+  if (stockPhotoUrl) { URL.revokeObjectURL(stockPhotoUrl); stockPhotoUrl = null; }
+  const preview = document.getElementById('inventory-preview');
+  if (preview) { preview.removeAttribute('src'); preview.hidden = true; preview.style.display = 'none'; }
+}
+async function openStockCount() {
+  show('inventory');
+  const list = document.getElementById('inventory-counts');
+  list.innerHTML = '<p class="empty">Loading stock…</p>';
+  try {
+    const r = await (await apiFetch(`/api/bar?poolId=${encodeURIComponent(activePoolId)}`)).json();
+    if (!r.ok) throw new Error(r.error || 'Could not load bar stock.');
+    list.innerHTML = r.inventory.length ? r.inventory.map(i => `
+      <div class="card" style="margin:10px 0;padding:14px">
+        <label style="display:block;font-weight:600;margin-bottom:6px">${PD.esc(i.name)} <span class="muted">(${PD.esc(i.unit)}) · currently ${Number(i.qty).toFixed(2).replace(/\.00$/,'')}</span></label>
+        <input class="inventory-count" data-id="${i.id}" type="number" min="0" step="any" inputmode="decimal" placeholder="Actual amount on hand" style="width:100%;min-height:46px;border:1px solid var(--border);border-radius:9px;padding:8px 10px;font:inherit"/>
+      </div>`).join('') : '<div class="card"><p class="empty">No bar stock has been set up yet. Ask a manager to add items.</p></div>';
+    if (!document.getElementById('inventory-photo').dataset.bound) {
+      document.getElementById('inventory-photo').dataset.bound = '1';
+      document.getElementById('inventory-photo').onchange = e => {
+        const file = e.target.files?.[0], preview = document.getElementById('inventory-preview');
+        if (stockPhotoUrl) URL.revokeObjectURL(stockPhotoUrl);
+        stockPhotoUrl = file ? URL.createObjectURL(file) : null;
+        preview.src = stockPhotoUrl || ''; preview.hidden = !stockPhotoUrl; preview.style.display = stockPhotoUrl ? 'block' : 'none';
+        e.target.value = '';
+      };
+    }
+  } catch (e) { list.innerHTML = `<div class="card"><p class="empty">${PD.esc(e.message || 'Could not load bar stock.')}</p></div>`; }
+}
+async function saveStockCounts() {
+  if (stockCountBusy) return;
+  const counts = [...document.querySelectorAll('.inventory-count')]
+    .filter(x => x.value !== '')
+    .map(x => ({ id: Number(x.dataset.id), amount: x.value }));
+  if (!counts.length) return alert('Enter at least one on-hand count.');
+  if (counts.some(x => !Number.isFinite(Number(x.amount)) || Number(x.amount) < 0))
+    return alert('Each count must be zero or more.');
+  stockCountBusy = true;
+  const button = document.querySelector('#screen-inventory > .btn-next');
+  if (button) { button.disabled = true; button.textContent = 'Saving…'; }
+  try {
+    const r = await post('/api/inventory/counts', { poolId: Number(activePoolId), counts });
+    if (!r.ok) return alert(r.error || 'Could not save those counts.');
+    stopStockCamera();
+    alert(`${r.count} stock count${r.count === 1 ? '' : 's'} saved.`);
+    await openStockCount();
+  } finally {
+    stockCountBusy = false;
+    if (button) { button.disabled = false; button.textContent = 'Save counts'; }
   }
 }
 
@@ -1593,6 +1667,9 @@ async function renderBoard() {
 async function loadHome() {
   const data = await get();
   document.getElementById('acct-name').textContent = empName;
+  const role = (data.employees || []).find(e => String(e.id) === String(empId))?.role || '';
+  document.getElementById('home-stock-link').style.display =
+    ['Pool Owner','Owner','Manager','Staffer','Bartender','Cashier'].includes(role) ? 'block' : 'none';
   document.getElementById('home-greeting').textContent = `Good ${(h => h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening')(new Date().getHours())}, ${empName.split(' ')[0]}`;
   document.getElementById('home-date').textContent =
     new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
@@ -2595,6 +2672,8 @@ const PD = window.PoolDeck;
 let posDB = null;                 // last /api/data snapshot for POS/deck screens
 let cart = [];                    // [{menuId, name, price, qty, note}]
 let cartSeat = null;              // {id, label} an order is being rung up for
+let cartGuest = null;             // checked-in guest selected as this order's recipient
+let checkedInPeople = [];
 let posView = 'new';
 let posCat = 'All';
 let payMethod = 'cash';
@@ -2698,13 +2777,15 @@ function paintChair() {
       <div class="fld"><label>Guest name</label><input id="cg-name" placeholder="Name on the chair" autocomplete="off"/></div>
       <div class="fld-row">
         <div class="fld"><label>Party size</label><input type="number" id="cg-party" value="1" min="1" max="20"/></div>
-        <div class="fld"><label>Until (optional)</label><input type="time" id="cg-end"/></div>
+        <div class="fld"><label>Until (optional)</label><input type="time" id="cg-end" onchange="refreshExtraChairs()"/></div>
       </div>
+      <div class="fld"><label>Also reserve these chairs</label><div id="cg-extra-seats"></div></div>
       <div class="sheet-actions">
         <button class="sheet-btn go wide" onclick="seatGuest(true)">Seat guest now</button>
         <button class="sheet-btn wide" onclick="showReserveLater()">Reserve for later instead</button>
         <button class="sheet-btn wide" onclick="closeChair()">Cancel</button>
       </div>`;
+    refreshExtraChairs();
     return;
   }
 
@@ -2713,6 +2794,7 @@ function paintChair() {
   el.innerHTML = header +
     `<div class="modal-sub">${res.status === 'active' ? 'Seated' : 'Reserved'}</div>
     <div class="sheet-row"><span class="k">Guest</span><span class="v">${PD.esc(res.guestName)}</span></div>
+    <div class="sheet-row"><span class="k">Chairs</span><span class="v">${PD.esc(res.seatLabels?.join(', ') || PD.reservationSeatIds(res).map(id => seatById(id)?.label).filter(Boolean).join(', ') || res.seatLabel || '—')}</span></div>
     <div class="sheet-row"><span class="k">Party</span><span class="v">${res.party}</span></div>
     <div class="sheet-row"><span class="k">${res.status === 'active' ? 'Since' : 'Starts'}</span><span class="v">${PD.fmtHM(res.checkedInAt || res.start)}</span></div>
     ${res.end ? `<div class="sheet-row"><span class="k">Until</span><span class="v" style="color:${overdue ? 'var(--red)' : left <= 15 ? 'var(--yellow)' : 'inherit'}">${PD.fmtHM(res.end)}${left != null ? ` (${overdue ? Math.abs(left) + 'm over' : left + 'm left'})` : ''}</span></div>` : ''}
@@ -2721,6 +2803,7 @@ function paintChair() {
     ${tabTotal ? `<div class="sheet-row"><span class="k">Open tab</span><span class="v" style="color:var(--blue)">${PD.money(tabTotal)} · ${openTabs.length} ticket${openTabs.length > 1 ? 's' : ''}</span></div>` : ''}
     <div class="sheet-actions">
       ${res.status === 'reserved' ? `<button class="sheet-btn go wide" onclick="chairAction('checkin')">Check in</button>` : ''}
+      <button class="sheet-btn wide" onclick="showAddChairs()">Add chairs</button>
       <button class="sheet-btn primary" onclick="orderForChair(${seat.id})">Take order</button>
       <button class="sheet-btn warn" onclick="extendChair()">Extend</button>
       <button class="sheet-btn danger wide" onclick="chairAction('checkout')">Check out${tabTotal ? ' (tab still open)' : ''}</button>
@@ -2740,20 +2823,75 @@ function showReserveLater() {
       <div class="fld"><label>Phone (optional)</label><input id="cg-phone" type="tel" autocomplete="off"/></div>
     </div>
     <div class="fld-row">
-      <div class="fld"><label>From</label><input type="time" id="cg-start" value="${PD.nowHM()}"/></div>
-      <div class="fld"><label>Until</label><input type="time" id="cg-end"/></div>
+      <div class="fld"><label>From</label><input type="time" id="cg-start" value="${PD.nowHM()}" onchange="refreshExtraChairs()"/></div>
+      <div class="fld"><label>Until</label><input type="time" id="cg-end" onchange="refreshExtraChairs()"/></div>
     </div>
+    <div class="fld"><label>Also reserve these chairs</label><div id="cg-extra-seats"></div></div>
     <div class="sheet-actions">
       <button class="sheet-btn go wide" onclick="seatGuest(false)">Book it</button>
       <button class="sheet-btn wide" onclick="paintChair()">← Back</button>
     </div>`;
+  refreshExtraChairs();
+}
+
+function chairWindowClashes(r, start, end, ignoreId) {
+  if (String(r.id) === String(ignoreId) || r.date !== PD.todayStr() || !['reserved','active'].includes(r.status)) return false;
+  const mins = v => { const m = /^(\d{2}):(\d{2})$/.exec(String(v || '')); return m ? +m[1] * 60 + +m[2] : null; };
+  const a = mins(r.start), b = mins(r.end) ?? 1440, c = mins(start), d = mins(end) ?? 1440;
+  return a == null || c == null || a < d && c < b;
+}
+function refreshExtraChairs() {
+  const box = document.getElementById('cg-extra-seats');
+  if (!box) return;
+  const selected = new Set([...box.querySelectorAll('input:checked')].map(x => String(x.value)));
+  const start = document.getElementById('cg-start')?.value || PD.nowHM();
+  const end = document.getElementById('cg-end')?.value || '';
+  const res = PD.seatReservationMap(posDB.reservations, activePoolId, PD.todayStr())[chairSeatId];
+  const held = new Set(PD.reservationSeatIds(res || {}).map(String));
+  const seats = (myLayout().seats || []).filter(s => s.id != chairSeatId && s.bookable !== false && PD.meta(s.type).bookable);
+  box.innerHTML = seats.length ? seats.map(s => {
+    const clash = (posDB.reservations || []).some(r => chairWindowClashes(r, start, end, res?.id)
+      && PD.reservationSeatIds(r).some(id => String(id) === String(s.id)));
+    return `<label style="display:flex;align-items:center;gap:8px;padding:6px 0;opacity:${clash ? '.55' : '1'}">
+      <input type="checkbox" value="${s.id}" ${selected.has(String(s.id)) || held.has(String(s.id)) ? 'checked' : ''} ${clash ? 'disabled' : ''}/>
+      ${PD.esc(s.label || s.type)}${clash ? ' · already booked' : ''}</label>`;
+  }).join('') : '<p class="modal-sub">No other chairs on this deck.</p>';
+}
+
+function showAddChairs() {
+  const res = PD.seatReservationMap(posDB.reservations, activePoolId, PD.todayStr())[chairSeatId];
+  if (!res) return;
+  const current = new Set(PD.reservationSeatIds(res).map(String));
+  const choices = (myLayout().seats || []).filter(s => s.bookable !== false && PD.meta(s.type).bookable && !current.has(String(s.id)));
+  openForm(`<div class="modal-title">Add chairs for ${PD.esc(res.guestName)}</div>
+    <div class="modal-sub">${PD.esc(res.seatLabels?.join(', ') || res.seatLabel || 'Current booking')}</div>
+    ${choices.length ? choices.map(s => {
+      const clash = (posDB.reservations || []).some(r => chairWindowClashes(r, res.start, res.end, res.id)
+        && PD.reservationSeatIds(r).some(id => String(id) === String(s.id)));
+      return `<label style="display:flex;align-items:center;gap:8px;padding:7px 0;opacity:${clash ? '.55' : '1'}">
+        <input type="checkbox" class="add-res-seat" value="${s.id}" ${clash ? 'disabled' : ''}/>
+        ${PD.esc(s.label || s.type)}${clash ? ' · already booked' : ''}</label>`;
+    }).join('') : '<p class="modal-sub">No other chairs on this deck.</p>'}
+    <div class="sheet-actions"><button class="sheet-btn go wide" onclick="saveAddedChairs(${res.id})">Save</button>
+    <button class="sheet-btn wide" onclick="closeForm()">Cancel</button></div>`);
+}
+async function saveAddedChairs(resId) {
+  const res = (posDB.reservations || []).find(r => String(r.id) === String(resId));
+  if (!res) return;
+  const ids = [...new Set([...PD.reservationSeatIds(res), ...[...document.querySelectorAll('.add-res-seat:checked')].map(x => x.value)])];
+  if (ids.length === PD.reservationSeatIds(res).length) return closeForm();
+  const saved = await post('/api/reservation/update', { id: resId, seatIds: ids });
+  if (!saved.ok) return alert(saved.error || 'Could not add those chairs.');
+  closeForm(); closeChair(); renderDeck();
 }
 
 async function seatGuest(now) {
   const seat = seatById(chairSeatId);
   const v = id => document.getElementById(id)?.value || '';
+  const extraIds = [...document.querySelectorAll('#cg-extra-seats input:checked')].map(x => Number(x.value));
+  const seatIds = [...new Set([seat.id, ...extraIds])];
   const res = await post('/api/reservation', {
-    poolId: Number(activePoolId), seatId: seat.id, seatLabel: seat.label,
+    poolId: Number(activePoolId), seatId: seat.id, seatIds, seatLabel: seat.label,
     guestName: v('cg-name'), party: Number(v('cg-party')) || 1, phone: v('cg-phone'),
     start: now ? PD.nowHM() : (v('cg-start') || PD.nowHM()), end: v('cg-end'),
     seatNow: now, empId, empName, date: PD.todayStr(),
@@ -2796,6 +2934,7 @@ async function extendChair() {
 function orderForChair(seatId) {
   const seat = seatById(seatId);
   cartSeat = { id: seat.id, label: seat.label };
+  cartGuest = checkedInPeople.find(p => String(p.seatId) === String(seat.id)) || null;
   closeChair();
   showTab('order');
 }
@@ -2852,13 +2991,38 @@ async function finishSeatFromWait(seat) {
 
 /* ── Point of sale ────────────────────────────────────────────────────── */
 async function renderPos() {
-  await loadPos();
+  await Promise.all([loadPos(), loadCheckedInPeople()]);
   document.getElementById('menu-edit-link').style.display = isManager() ? 'block' : 'none';
+  renderGuestChip();
   renderSeatChip();
   renderCatChips();
   renderMenuGrid();
   renderOpenTabs();
   updateCartBar();
+}
+
+async function loadCheckedInPeople() {
+  try {
+    const r = await (await apiFetch(`/api/checked-in?poolId=${encodeURIComponent(activePoolId)}`)).json();
+    checkedInPeople = r.ok ? (r.people || []) : [];
+  } catch (e) { checkedInPeople = []; }
+  if (cartGuest && !checkedInPeople.some(p => String(p.id) === String(cartGuest.id))) {
+    if (cartGuest.seatId != null && String(cartSeat?.id) === String(cartGuest.seatId)) cartSeat = null;
+    cartGuest = null;
+  }
+}
+function renderGuestChip() {
+  const el = document.getElementById('pos-guest-chip');
+  if (!el) return;
+  const options = checkedInPeople.map(p => `<option value="${p.id}" ${cartGuest && String(cartGuest.id) === String(p.id) ? 'selected' : ''}>${PD.esc(p.name)}${p.seatLabel ? ' · ' + PD.esc(p.seatLabel) : ''}</option>`).join('');
+  el.innerHTML = `<label class="fld" style="display:block;margin:0 0 10px"><span style="display:block;font-size:.8rem;font-weight:600;color:var(--muted);margin-bottom:5px">Order for a checked-in guest</span>
+    <select id="order-guest" onchange="selectOrderGuest(this.value)" style="width:100%;min-height:44px;border:1px solid var(--border);border-radius:9px;padding:0 10px;background:var(--card);color:var(--text);font:inherit">
+      <option value="">Walk-up / not assigned</option>${options}</select></label>`;
+}
+function selectOrderGuest(id) {
+  cartGuest = checkedInPeople.find(p => String(p.id) === String(id)) || null;
+  cartSeat = cartGuest?.seatId != null ? { id: cartGuest.seatId, label: cartGuest.seatLabel || '' } : null;
+  renderGuestChip(); renderSeatChip(); updateCartBar();
 }
 
 function poolMenu() {
@@ -2965,7 +3129,7 @@ function updateCartBar() {
   const bar = document.getElementById('cart-bar');
   const onOrder = document.getElementById('screen-order').classList.contains('active');
   bar.classList.toggle('up', n > 0 && onOrder);
-  document.getElementById('cart-count').textContent = `${n} item${n === 1 ? '' : 's'}${cartSeat ? ' · ' + cartSeat.label : ''}`;
+  document.getElementById('cart-count').textContent = `${n} item${n === 1 ? '' : 's'}${cartGuest ? ' · ' + cartGuest.name : cartSeat ? ' · ' + cartSeat.label : ''}`;
   document.getElementById('cart-total').textContent = PD.money(t.total) + '  ›';
   const badge = document.getElementById('tab-cart-badge');
   if (badge) { badge.textContent = n > 9 ? '9+' : n; badge.style.display = n ? 'block' : 'none'; }
@@ -3140,6 +3304,7 @@ async function _chargeViaSquare() {
     // with the page state.
     const res = await post('/api/order', {
       poolId: Number(activePoolId), seatId: cartSeat?.id ?? null, seatLabel: cartSeat?.label || '',
+      passId: cartGuest?.id ?? null, guestName: cartGuest?.name || '',
       items: cart.map(li => ({ menuId: li.menuId, name: li.name, price: li.price / 100,
                                qty: li.qty, note: li.note, mods: li.mods || [] })),
       holdOpen: true, empId, empName, payment: 'card',
@@ -3229,6 +3394,7 @@ async function submitOrder(holdOpen) {
     } else {
       res = await post('/api/order', {
         poolId: Number(activePoolId), seatId: cartSeat?.id ?? null, seatLabel: cartSeat?.label || '',
+        passId: cartGuest?.id ?? null, guestName: cartGuest?.name || '',
         items: cart.map(li => ({ menuId: li.menuId, name: li.name, price: li.price / 100,
                                  qty: li.qty, note: li.note, mods: li.mods || [] })),
         holdOpen, empId, empName, ...payload,
@@ -3236,7 +3402,7 @@ async function submitOrder(holdOpen) {
     }
     if (!res.ok) return alert(res.error || 'Could not save the order.');
     const o = res.order;
-    cart = []; cartSeat = null; cashTendered = 0; payingTabId = null;
+    cart = []; cartSeat = null; cartGuest = null; cashTendered = 0; payingTabId = null;
     await loadPos();
     updateCartBar();
     if (holdOpen) { showTab('order'); setPosView('tabs'); return; }
@@ -3503,7 +3669,7 @@ async function init() {
     const active = document.querySelector('.screen.active')?.id;
     if (active === 'screen-home') { pollKitchen(); loadHome().catch(() => {}); }
     if (active === 'screen-deck') renderDeck().catch(() => {});
-    if (active === 'screen-order') loadPos().then(() => setPosView(posView)).catch(() => {});
+    if (active === 'screen-order') renderPos().then(() => setPosView(posView)).catch(() => {});
     if (active === 'screen-board') renderBoard().catch(() => {});
   });
 }
