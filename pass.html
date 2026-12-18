@@ -90,6 +90,30 @@ main{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
 .more>div{overflow:hidden;min-height:0}.more p{color:var(--quiet);margin-bottom:12px}.more .cta{margin-bottom:16px;background:var(--red)}
 .orders{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}.orders .cta{flex:1 1 150px}
 .quiet{color:var(--quiet)}
+#tab{scroll-margin-top:64px}
+#tab .tab-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#tab .tab-heading h2{margin:0}
+.tab-refresh{flex:none;min-height:42px;padding:0 14px;border:1px solid var(--edge);border-radius:9px;background:#fff;color:var(--purple-deep);font:inherit;font-weight:600}
+.tab-refresh:disabled{opacity:.6}
+.tab-seat,.tab-updated{color:var(--quiet);font-size:.92rem}
+.tab-balance{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 10px;padding:16px 18px;background:#fff;border:1px solid var(--edge);border-radius:14px}
+.tab-balance span{color:var(--quiet);font-size:.9rem}
+.tab-balance strong{font-size:1.7rem;font-variant-numeric:tabular-nums}
+.tab-updated{margin:0}
+.tab-order{margin-top:10px;padding:16px;border:1px solid var(--edge);border-radius:12px;background:#fff}
+.tab-order-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.tab-order-head strong{font-size:1rem}
+.tab-order-status{color:var(--quiet);font-size:.83rem}
+.tab-order-time{margin:3px 0 10px}
+.tab-order-items{list-style:none;padding:0;margin:0}
+.tab-order-items li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--edge)}
+.tab-order-items li span:first-child{flex:1}
+.tab-order-items small{display:block;color:var(--quiet)}
+.tab-order-summary{border-top:1px solid var(--edge);margin-top:8px;padding-top:8px}
+.tab-order-summary div{display:flex;justify-content:space-between;gap:12px;padding:2px 0}
+.tab-order-summary .grand{font-weight:700;margin-top:4px;padding-top:6px;border-top:1px solid var(--edge)}
+.tab-group-title{margin:24px 0 10px;font-size:1rem}
+.tab-status{margin-top:12px}
 
 .ev{display:flex;gap:16px;padding:18px 0;border-bottom:1px solid var(--edge)}
 .day{flex:none;width:64px;height:70px;border-radius:12px;background:var(--amber);display:grid;place-content:center;text-align:center;line-height:1.1}
@@ -140,6 +164,15 @@ dialog .cta{width:100%;border:0;margin-top:14px}dialog a{display:inline-block;pa
   <div id="alerts" hidden><p id="al-text" role="status"></p><button id="al-go"></button></div>
   <nav aria-label="On this page"><div id="tabs"></div></nav>
   <main>
+    <section id="tab" aria-labelledby="tab-title">
+      <div class="tab-heading"><h2 id="tab-title">My tab</h2><button id="tab-refresh" class="tab-refresh" type="button">Refresh</button></div>
+      <p class="quiet">Charges on your assigned chair update every 30 seconds.</p>
+      <p id="tab-seat" class="tab-seat"></p>
+      <div class="tab-balance"><span>Current balance</span><strong id="tab-total" aria-live="polite">—</strong></div>
+      <p id="tab-updated" class="tab-updated"></p>
+      <p id="tab-status" class="tab-status quiet" role="status">Loading your tab…</p>
+      <div id="tab-orders"></div>
+    </section>
     <section id="photos" hidden><h2>Around Mar A Lavitch</h2><div id="reel" tabindex="0" role="group" aria-label="Photos"></div></section>
     <section id="menu" hidden><h2>Menu</h2><div id="cats"></div><div id="items"></div><div id="order-note"></div></section>
     <section id="events" hidden><h2>What's on</h2><div id="evs"></div></section>
@@ -164,6 +197,7 @@ const code = new URLSearchParams(location.search).get('c') || '';
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const INK = '#1d1420', IN = '#c73246';          // the QR before and after the scan
 let pass = null, menu = null, cat = null, openItem = null, where = 'start', timer = null;
+let tabData = null, tabError = '', tabBusy = false;
 
 const getJSON = async url => (await fetch(url, { cache: 'no-store' })).json();
 function qr(el, size, color) {
@@ -227,11 +261,13 @@ async function letIn() {
 const clock = t => { const [h, m] = String(t).split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
 let inside = null;
 async function loadInside() {
-  try {
-    const [x, m] = await Promise.all([getJSON('/api/guest/experience?c=' + encodeURIComponent(code)), getJSON('/api/guest/menu?pool=' + encodeURIComponent(pass.poolId)).catch(() => null)]);
-    if (x.ok) inside = x;
-    if (m && m.ok) menu = m;
-  } catch (e) { /* patchy signal: the next refresh fills it in */ }
+  const [x, m] = await Promise.all([
+    getJSON('/api/guest/experience?c=' + encodeURIComponent(code)).catch(() => null),
+    getJSON('/api/guest/menu?pool=' + encodeURIComponent(pass.poolId)).catch(() => null)
+  ]);
+  if (x && x.ok) inside = x;
+  if (m && m.ok) menu = m;
+  await loadTab();
 }
 function showInside() {
   where = 'inside'; $('gate').hidden = true; $('inside').hidden = false; $('leave').hidden = false; window.scrollTo(0, 0);
@@ -260,15 +296,82 @@ function drawInside() {
   if (menu && changed('menu', [menu.menu, menu.pool])) drawMenu(true);
   if (changed('events', [inside.events, inside.today])) drawEvents();
   if (changed('info', [inside.info, inside.pool.address])) drawInfo();
+  drawTab();
   drawTabs();
 }
 function drawTabs() {
-  const list = [['photos', 'Photos'], ['menu', 'Menu'], ['events', 'Events'], ['info', 'Info']].filter(([id]) => !$(id).hidden);
+  const list = [['tab', 'My tab'], ['photos', 'Photos'], ['menu', 'Menu'], ['events', 'Events'], ['info', 'Info']].filter(([id]) => !$(id).hidden);
   if (!changed('tabs', list)) return;
-  document.querySelector('nav').hidden = list.length < 2;
+  document.querySelector('nav').hidden = list.length === 0;
   $('tabs').innerHTML = list.map(([id, n]) => `<a href="#${id}">${n}</a>`).join('');
   markTab();
 }
+
+const orderTime = value => {
+  const d = new Date(String(value || '').replace(' ', 'T'));
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+};
+function tabOrderHTML(order) {
+  const items = (order.items || []).map(item => {
+    const qty = Math.max(1, Number(item.qty) || 1);
+    return '<li><span>' + qty + ' × ' + esc(item.name || 'Item') + '</span><span>' + money(item.total) + '</span></li>';
+  }).join('');
+  const tax = Number(order.tax) || 0, tip = Number(order.tip) || 0;
+  const extras = (tax ? '<div><span>Tax</span><span>' + money(tax) + '</span></div>' : '')
+    + (tip ? '<div><span>Tip</span><span>' + money(tip) + '</span></div>' : '');
+  const state = order.status === 'paid' ? 'Paid' : 'Open';
+  return '<article class="tab-order">'
+    + '<div class="tab-order-head"><strong>Order ' + esc(order.num || '—') + '</strong><span class="tab-order-status">' + state + '</span></div>'
+    + '<p class="quiet tab-order-time">' + esc(orderTime(order.created)) + '</p>'
+    + '<ul class="tab-order-items">' + items + '</ul>'
+    + '<div class="tab-order-summary"><div><span>Items</span><span>' + money(order.subtotal) + '</span></div>'
+    + extras + '<div class="grand"><span>Order total</span><span>' + money(order.total) + '</span></div></div>'
+    + '</article>';
+}
+function drawTab() {
+  if (!tabData) {
+    $('tab-total').textContent = '—';
+    $('tab-status').textContent = tabError ? 'Could not load your tab. Tap Refresh to try again.' : 'Loading your tab…';
+    $('tab-orders').innerHTML = '';
+    return;
+  }
+  const orders = Array.isArray(tabData.orders) ? tabData.orders : [];
+  const open = orders.filter(o => o.status === 'open');
+  const labels = (tabData.seatLabels || []).filter(Boolean);
+  $('tab-seat').textContent = tabData.hasSeat
+    ? (labels.length ? 'Chair' + (labels.length > 1 ? 's ' : ' ') + labels.join(', ') : 'Charges on your assigned chair')
+    : 'Your chair has not been assigned yet.';
+  $('tab-total').textContent = money(tabData.openTotal);
+  $('tab-updated').textContent = tabData.refreshedAt
+    ? 'Updated ' + new Date(tabData.refreshedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+  $('tab-orders').innerHTML = open.length
+    ? '<h3 class="tab-group-title">Open charges</h3>' + open.map(tabOrderHTML).join('')
+    : '';
+  $('tab-status').textContent = tabError
+    ? 'Could not refresh just now. Showing the last update.'
+    : !tabData.hasSeat
+      ? 'Your tab will appear here once a chair is assigned or an order from your pass is placed.'
+      : !open.length ? 'No charges on this chair yet.' : '';
+}
+async function loadTab() {
+  if (tabBusy || !code) return;
+  tabBusy = true;
+  try {
+    const d = await getJSON('/api/guest/tab?c=' + encodeURIComponent(code));
+    if (d && d.ok) { tabData = d; tabError = ''; }
+    else { tabError = d && d.error ? d.error : 'Could not load your tab.'; }
+  } catch (e) {
+    tabError = 'Could not refresh your tab.';
+  } finally {
+    tabBusy = false;
+  }
+  if (where === 'inside') drawTab();
+}
+$('tab-refresh').onclick = async () => {
+  const button = $('tab-refresh');
+  button.disabled = true;
+  try { await loadTab(); } finally { button.disabled = false; }
+};
 function markTab() {
   if (where !== 'inside') return;
   const links = [...$('tabs').children], end = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;

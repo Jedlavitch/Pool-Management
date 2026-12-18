@@ -237,10 +237,10 @@ MANAGEMENT_ROLES = ('Pool Owner', 'Owner', 'Manager', 'Staffer')
 # login call itself obviously can't require being logged in.
 PUBLIC_API = ('/api/roster', '/api/auth', '/api/logout', '/api/guest/signin',
               # Guests ordering from a lounger have no staff login and never will.
-              # These four are the entire surface they can reach, and each one
-              # hands back only what a person holding a chair's QR code should
-              # see — never /api/data, which is the whole club at once.
+              # These are the only guest-facing endpoints. Each one returns
+              # only what a pass holder or chair-side ordering page should see.
               '/api/guest/menu', '/api/guest/order', '/api/guest/ticket',
+              '/api/guest/tab',
               '/api/guest/pools', '/api/guest/seats', '/api/guest/reservation',
               # A guest's own pass. The code in the URL is the credential, and
               # the answer is one household's name and today's chair — nothing
@@ -1502,6 +1502,94 @@ class Handler(BaseHTTPRequestHandler):
                                   for e in d.get('events', [])
                                   if e.get('poolId') == pid and e.get('date', '') >= today_str],
                                  key=lambda e: (e['date'], e['start']))[:30],
+            })
+        elif p == '/api/guest/tab':
+            # Show only charges on the pass holder's chair(s) for this visit.
+            code = parse_qs(urlparse(self.path).query).get('c', [''])[0]
+            data = load_data()
+            rec = next((x for x in data.get('passes', []) if x.get('code') == code), None)
+            if not rec or not rec.get('active', True):
+                self.send_json({'ok': False, 'error': 'This pass is not valid.'}, 404); return
+            if not checked_in(data, rec):
+                self.send_json({'ok': False, 'error': 'Scan your pass to view your tab.'}, 403); return
+
+            today_str = datetime.now().strftime('%Y-%m-%d')
+            booking = pass_booking(data, rec)
+            active_booking = booking if booking and booking.get('status') == 'active' else None
+            starts = [rec.get('lastScan')] if (rec.get('lastScan') or '').startswith(today_str) else []
+            if active_booking:
+                starts.append(f"{today_str} {active_booking.get('checkedInAt') or '00:00'}")
+            visit_start = max(starts) if starts else f"{today_str} 00:00"
+
+            seat_ids, label_by_id = [], {}
+            if active_booking:
+                booking_ids = reservation_seat_ids(active_booking)
+                booking_labels = active_booking.get('seatLabels') or []
+                for i, seat_id in enumerate(booking_ids):
+                    if seat_id is None:
+                        continue
+                    key = str(seat_id)
+                    if key not in seat_ids:
+                        seat_ids.append(key)
+                    if i < len(booking_labels) and booking_labels[i]:
+                        label_by_id[key] = str(booking_labels[i])
+                if active_booking.get('seatId') is not None and active_booking.get('seatLabel'):
+                    label_by_id[str(active_booking['seatId'])] = str(active_booking['seatLabel'])
+
+            own_seat_orders = [
+                o for o in data.get('orders', [])
+                if str(o.get('poolId')) == str(rec.get('poolId'))
+                and str(o.get('passId')) == str(rec.get('id'))
+                and o.get('date') == today_str
+                and o.get('status') == 'open'
+                and (o.get('created') or '') >= visit_start
+                and o.get('seatId') is not None
+            ]
+            if not seat_ids and own_seat_orders:
+                latest = max(own_seat_orders, key=lambda o: (int(o.get('createdTs') or 0), o.get('created') or ''))
+                seat_ids = [str(latest.get('seatId'))]
+                if latest.get('seatLabel'):
+                    label_by_id[seat_ids[0]] = str(latest['seatLabel'])
+
+            layout = next((l for l in data.get('layouts', []) if str(l.get('poolId')) == str(rec.get('poolId'))), None) or {}
+            seats_by_id = {str(s.get('id')): s for s in (layout.get('seats') or [])}
+            seat_labels = []
+            for seat_id in seat_ids:
+                label = label_by_id.get(seat_id) or (seats_by_id.get(seat_id) or {}).get('label')
+                if label:
+                    seat_labels.append(str(label))
+
+            seat_set = set(seat_ids)
+            orders = [
+                o for o in data.get('orders', [])
+                if str(o.get('poolId')) == str(rec.get('poolId'))
+                and str(o.get('seatId')) in seat_set
+                and o.get('date') == today_str
+                and (o.get('created') or '') >= visit_start
+                and o.get('status') == 'open'
+            ]
+            orders.sort(key=lambda o: o.get('created') or '')
+            public_orders = [{
+                'num': o.get('num', ''),
+                'created': o.get('created', ''),
+                'status': o.get('status', ''),
+                'items': [{
+                    'name': str(item.get('name') or 'Item'),
+                    'qty': item.get('qty', 1),
+                    'total': item.get('total', 0),
+                } for item in o.get('items', []) if isinstance(item, dict)],
+                'subtotal': o.get('subtotal', 0),
+                'tax': o.get('tax', 0),
+                'tip': o.get('tip', 0),
+                'total': o.get('total', 0),
+            } for o in orders]
+            self.send_json({
+                'ok': True,
+                'hasSeat': bool(seat_ids),
+                'seatLabels': seat_labels,
+                'orders': public_orders,
+                'openTotal': sum(int(o.get('total') or 0) for o in orders if o.get('status') == 'open'),
+                'refreshedAt': int(datetime.now().timestamp() * 1000),
             })
         elif p.startswith('/gallery/'):
             fname = p[9:]
