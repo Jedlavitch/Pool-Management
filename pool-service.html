@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="theme-color" content="#fff8ed"/>
+<title>Pool Service Report</title>
+<link rel="stylesheet" href="/theme.css"/>
+<link rel="icon" href="/icon-180.png"/>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--cream);color:var(--ink);font-size:16px;line-height:1.45}
+header{padding:calc(22px + env(safe-area-inset-top)) 18px 18px;text-align:center}
+header img{display:block;width:min(230px,58vw);height:auto;margin:0 auto 14px}
+header h1{font-size:1.55rem;line-height:1.15;margin:0}
+main{width:min(620px,100%);margin:0 auto;padding:0 16px calc(28px + env(safe-area-inset-bottom))}
+.card{background:#fff;border:1px solid var(--edge);border-radius:16px;padding:20px;margin-bottom:14px;box-shadow:0 4px 18px rgba(40,20,38,.06)}
+.intro{margin:0 0 16px;color:var(--quiet)}
+label{display:block;font-weight:600;margin:14px 0 6px}
+input,textarea{width:100%;min-height:48px;padding:11px 12px;border:1px solid var(--edge);border-radius:10px;background:#fff;color:var(--ink);font:inherit}
+textarea{min-height:104px;resize:vertical}
+.readings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.hint{font-size:.82rem;color:var(--quiet);margin-top:4px}
+button{width:100%;min-height:50px;margin-top:18px;border:0;border-radius:11px;background:var(--purple-deep);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+.message{padding:12px 14px;border-radius:10px;margin:12px 0;background:#f5f0f5;color:var(--ink)}
+.message[hidden]{display:none}
+.error{color:#9e253d}
+.success{border-left:4px solid #318a62}
+@media(max-width:420px){.readings{grid-template-columns:1fr}.card{padding:17px}}
+</style>
+</head>
+<body>
+<header>
+  <img src="/logo.png" alt="Mar A Lavitch"/>
+  <h1>Pool service report</h1>
+  <p id="pool-name" class="intro">Loading pool details…</p>
+</header>
+<main>
+  <div class="card">
+    <p id="company-name" class="intro"></p>
+    <div id="message" class="message" role="status" hidden></div>
+    <form id="report-form" hidden>
+      <label for="technician">Technician name</label>
+      <input id="technician" name="technician" maxlength="80" autocomplete="name" required/>
+
+      <label for="work">Work performed</label>
+      <textarea id="work" name="work" maxlength="2000" placeholder="Describe the work, equipment serviced, and anything adjusted or repaired." required></textarea>
+
+      <h2 style="font-size:1.05rem;margin:20px 0 0">Water readings</h2>
+      <p class="hint">These readings will also appear in the pool’s water test log.</p>
+      <div class="readings">
+        <div>
+          <label for="cl">Free chlorine (ppm)</label>
+          <input id="cl" name="cl" type="number" min="0" max="20" step="0.1" inputmode="decimal" placeholder="e.g. 2.0" required/>
+        </div>
+        <div>
+          <label for="ph">pH</label>
+          <input id="ph" name="ph" type="number" min="6" max="9" step="0.1" inputmode="decimal" placeholder="e.g. 7.4" required/>
+        </div>
+        <div>
+          <label for="ccl">Combined chlorine (ppm)</label>
+          <input id="ccl" name="ccl" type="number" min="0" max="5" step="0.1" inputmode="decimal" placeholder="Optional"/>
+          <p class="hint">Target below 0.5 ppm</p>
+        </div>
+      </div>
+
+      <label for="notes">Notes or follow-up needed (optional)</label>
+      <textarea id="notes" name="notes" maxlength="1000" placeholder="Repairs needed, parts used, or anything the pool manager should know."></textarea>
+      <button id="submit" type="submit">Submit service report</button>
+    </form>
+  </div>
+  <p class="hint" style="text-align:center">The date, time, and pool are recorded automatically.</p>
+</main>
+<script>
+'use strict';
+const token = location.hash.slice(1);
+const $ = id => document.getElementById(id);
+const message = (text, error) => {
+  $('message').textContent = text;
+  $('message').className = 'message' + (error ? ' error' : '');
+  $('message').hidden = false;
+};
+async function send(path, body) {
+  const response = await fetch(path, {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), cache:'no-store'
+  });
+  return response.json();
+}
+async function start() {
+  if (!token) {
+    $('pool-name').textContent = 'A private report link is required.';
+    message('Ask the pool manager for the current pool service link.', true);
+    return;
+  }
+  try {
+    const info = await send('/api/pool-service/info', {token});
+    if (!info.ok) throw new Error(info.error || 'This report link is not valid.');
+    $('pool-name').textContent = info.poolName;
+    $('company-name').textContent = info.company ? 'Reporting for ' + info.company : 'Pool service team';
+    $('report-form').hidden = false;
+  } catch (error) {
+    $('pool-name').textContent = 'Pool service report';
+    message(error.message || 'Could not reach the pool. Try again.', true);
+  }
+}
+$('report-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = $('submit');
+  button.disabled = true; button.textContent = 'Submitting…';
+  try {
+    const report = await send('/api/pool-service/report', {
+      token,
+      technician:$('technician').value,
+      work:$('work').value,
+      cl:$('cl').value,
+      ph:$('ph').value,
+      ccl:$('ccl').value || null,
+      notes:$('notes').value
+    });
+    if (!report.ok) throw new Error(report.error || 'Could not save the report.');
+    $('report-form').hidden = true;
+    message(report.status === 'pass'
+      ? 'Report submitted. The water readings are within the pool’s target range.'
+      : report.status === 'warn'
+        ? 'Report submitted. The water readings need attention; please notify the pool manager.'
+        : 'Report submitted. The readings are out of range; please contact the pool manager now.', false);
+    $('message').classList.add('success');
+  } catch (error) {
+    message(error.message || 'Could not reach the pool. Try again.', true);
+    button.disabled = false; button.textContent = 'Submit service report';
+  }
+});
+start();
+</script>
+</body>
+</html>
