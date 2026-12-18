@@ -3,66 +3,102 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
-<meta name="theme-color" content="#ffa001"/>
+<meta name="theme-color" content="#fff8ed"/>
 <title>Mar A Lavitch Pool and Bar</title>
 <meta name="description" content="Order from the bar, pull up your pool pass, or sign in as staff."/>
 <link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/><link rel="apple-touch-icon" href="icon-180.png"/>
 <style>
 *{box-sizing:border-box;margin:0}
-body{background:var(--cream);color:var(--ink);font-size:16px;line-height:1.45;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;-webkit-text-size-adjust:100%}
-.stripe{flex:none;height:calc(12px + env(safe-area-inset-top))}
-.page{width:100%;max-width:920px;margin:auto;padding:28px 20px calc(32px + env(safe-area-inset-bottom))}
-header{text-align:center;margin-bottom:26px}
-h1{margin:0 auto 14px;width:min(400px,80vw)}
-#pab{width:min(230px,48vw);margin:0 auto}
-#status{margin-top:16px;min-height:1.45em;font-weight:500}
-main{display:grid;gap:20px}
-h2{font-size:1.1rem;font-weight:600;margin:0 0 10px}
-.ways{list-style:none;padding:0;background:#fff;border:1px solid var(--edge);border-radius:10px;overflow:hidden}
-.ways li+li{border-top:1px solid var(--edge)}
-.ways a{display:flex;align-items:center;gap:14px;min-height:68px;padding:12px 18px;color:inherit;text-decoration:none}
-.ways a::after{content:"";flex:none;width:8px;height:8px;margin-left:auto;border:solid var(--purple-deep);border-width:2px 2px 0 0;transform:rotate(45deg)}
-.ways a:hover{background:var(--accent-soft)}
-.ways a:focus-visible{outline-offset:-3px}
-.ways b{display:block;font-weight:600}
-.ways span span{display:block;color:var(--quiet);font-size:.94rem}
-.ways .first a{background:var(--purple-deep);color:#fff}
-.ways .first a:hover{background:#5c234f}
-.ways .first span span{color:#f5ebf1}
-.ways .first a::after{border-color:#fff}
-.ways .first a:focus-visible{outline-color:#fff}
-@media(min-width:760px){main{grid-template-columns:1fr 1fr;gap:28px;align-items:start}header{margin-bottom:38px}}
+html{background:var(--purple-deep)}
+body{background:var(--cream);color:var(--ink);font-size:17px;line-height:1.4;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;-webkit-text-size-adjust:100%;overflow-x:hidden}
+header{text-align:center;padding:calc(26px + env(safe-area-inset-top)) 20px 0}
+h1{margin:0 auto 14px;width:min(410px,80vw)}
+#pab{width:min(270px,50vw);margin:0 auto}
+#status{margin-top:12px;min-height:1.4em;font-weight:500;text-wrap:balance}
+#scene{display:block;width:100%;height:clamp(186px,24vw,350px);margin:-14px 0 -1px}
+#wave{animation:drift 14s linear infinite}
+@keyframes drift{to{transform:translateX(-120px)}}
+@media(prefers-reduced-motion:reduce){#wave{animation:none}}
+.pool{flex:1;background:var(--purple-deep);color:var(--cream);padding:8px 20px calc(26px + env(safe-area-inset-bottom))}
+.in{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:24px}
+.big,.small{list-style:none;padding:0}
+.big{display:grid;gap:14px}
+.big a{display:flex;align-items:center;gap:18px;height:100%;min-height:106px;padding:18px 22px;border-radius:16px;color:var(--ink);text-decoration:none}
+.big b{display:block;font-size:1.6rem;line-height:1.15;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+.big span span{display:block;margin-top:6px}
+.big svg{flex:none;width:26px;height:26px;margin-left:auto;transition:transform .2s}
+.big a:hover svg{transform:translateX(5px)}
+.bar a{background:var(--amber)}.chair a{background:var(--orange)}.pass a{background:var(--red);color:#fff}
+.pool a:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#staff{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 14px}
+h2{font-size:.95rem;font-weight:500;margin:0}
+.small{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.small a{display:flex;align-items:center;min-height:44px;padding:0 15px;border:1px solid rgba(255,248,237,.5);border-radius:9px;color:var(--cream);font-size:.95rem;text-decoration:none}
+.small a:hover{background:rgba(255,248,237,.14)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:520px){#staff h2{width:100%;text-align:center}.small{gap:7px}.small a{padding:0 12px}}
+@media(min-width:800px){
+  .big{grid-template-columns:repeat(3,1fr);gap:18px}
+  .big a{flex-direction:column;align-items:flex-start;min-height:172px;padding:24px}
+  .big svg{margin:auto 0 0}.big b{font-size:1.85rem}
+}
 </style>
 </head>
 <body>
-<div class="stripe"></div>
-<div class="page">
-  <header>
-    <h1><img class="logo" src="logo.png" width="900" height="310" alt="Mar A Lavitch"/></h1>
-    <img class="logo" id="pab" src="pool-and-bar.png" alt="Pool and Bar"/>
-    <p id="status" role="status"></p>
-  </header>
+<header>
+  <h1><img class="logo" src="logo.png" width="900" height="310" alt="Mar A Lavitch"/></h1>
+  <img class="logo" id="pab" src="pool-and-bar.png" width="900" height="115" alt="Pool and Bar"/>
+  <p id="status" role="status"></p>
+</header>
 
-  <main>
-    <section id="guests" aria-labelledby="h-guests">
-      <h2 id="h-guests">Guests</h2>
-      <ul class="ways">
-        <li class="first"><a href="/bar"><span><b>Order from the bar</b><span>See the menu and order ahead</span></span></a></li>
-        <li><a href="/order"><span><b>Order to your chair</b><span>Food and drinks, brought to you</span></span></a></li>
-        <li><a href="/mypass"><span><b>My pool pass</b><span>Show it at the gate to check in</span></span></a></li>
-      </ul>
-    </section>
+<!-- Sun going down over the pool: the logo's stripes as a sunset -->
+<svg id="scene" viewBox="0 0 2400 440" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <g>
+    <circle cx="1200" cy="376" r="300" fill="#ffa001"/><circle cx="1200" cy="376" r="236" fill="#fe610b"/>
+    <circle cx="1200" cy="376" r="172" fill="#c73246"/><circle cx="1200" cy="376" r="108" fill="#8e3b7b"/>
+  </g>
+  <rect y="358" width="2400" height="40" fill="#f0d3ae"/>
+  <g transform="translate(0 -16)">
+  <g stroke="#6f2b60" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M915 130V372" stroke-width="9"/>
+    <path d="M858 296l44 48h116M884 346v26M1004 346v26" stroke-width="11"/>
+  </g>
+  <path d="M795 222Q915 62 1035 222Z" fill="#fff8ed"/>
+  <path d="M795 222Q835 152 915 142Q868 172 855 222ZM915 142Q962 172 975 222H1035Q995 152 915 142ZM893 222Q897 172 915 142Q933 172 937 222Z" fill="#c73246"/>
+  <path d="M795 222Q915 62 1035 222Z" fill="none" stroke="#6f2b60" stroke-width="7" stroke-linejoin="round"/>
+  <g stroke="#6f2b60" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M1432 196H1588L1510 290Z" fill="#fff8ed"/>
+    <path d="M1452 220H1568L1510 290Z" fill="#fe610b" stroke="none"/>
+    <path d="M1432 196H1588L1510 290V370M1466 370H1554M1524 256L1566 140" fill="none"/>
+    <circle cx="1440" cy="188" r="27" fill="#ffa001"/>
+  </g>
+  </g>
+  <path id="wave" d="M-120 382q30-16 60 0t60 0 t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0 V460H-120Z" fill="#6f2b60"/>
+  <g fill="none" stroke-width="8" stroke-linecap="round">
+    <path d="M1010 408q30-14 60 0t60 0t60 0t60 0t60 0t60 0" stroke="#ffa001"/>
+    <path d="M1080 428q30-14 60 0t60 0t60 0t60 0" stroke="#fe610b"/>
+  </g>
+</svg>
 
-    <section id="staff" aria-labelledby="h-staff">
-      <h2 id="h-staff">Staff</h2>
-      <ul class="ways">
-        <li class="first"><a href="/maralavitchstaff"><span><b>Staff app</b><span>Clock in, see your shifts, log chemicals</span></span></a></li>
-        <li><a href="/maralavitchmanagement"><span><b>Management</b><span>Schedule, staff, reports and the deck</span></span></a></li>
-        <li><a href="/bar-stock"><span><b>Bar and stock</b><span>Counts, drinks and the bar menu</span></span></a></li>
-      </ul>
-    </section>
-  </main>
-</div>
+<main class="pool"><div class="in">
+  <section id="guests" aria-labelledby="h-guests">
+    <h2 class="sr" id="h-guests">Guests</h2>
+    <ul class="big">
+      <li class="bar"><a href="/bar"><span><b>Order from the bar</b><span id="bar-note">See the menu and order ahead</span></span><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 13h19M14 5l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li>
+      <li class="chair"><a href="/order"><span><b>Order to your chair</b><span>Food and drinks, brought to you</span></span><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 13h19M14 5l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li>
+      <li class="pass"><a href="/mypass"><span><b>My pool pass</b><span>Show it at the gate to check in</span></span><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 13h19M14 5l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li>
+    </ul>
+  </section>
+
+  <section id="staff" aria-labelledby="h-staff">
+    <h2 id="h-staff">Staff</h2>
+    <ul class="small">
+      <li><a href="/maralavitchstaff">Staff app</a></li>
+      <li><a href="/maralavitchmanagement">Management</a></li>
+      <li><a href="/bar-stock">Bar and stock</a></li>
+    </ul>
+  </section>
+</div></main>
 
 <script src="app-url.js"></script>
 <script>
@@ -75,13 +111,13 @@ h2{font-size:1.1rem;font-weight:600;margin:0 0 10px}
   const copy = location.protocol === 'file:' || /\.github\.io$/i.test(location.hostname);
   if (copy) {
     const base = (window.APP_URL || '').replace(/\/+$/, '');
-    document.querySelectorAll('.ways a').forEach(a => { a.href = base + a.getAttribute('href'); });
+    document.querySelectorAll('main a').forEach(a => { a.href = base + a.getAttribute('href'); });
     return;
   }
 
   // A phone that staff are signed in on gets the staff links first.
   try {
-    if (localStorage.getItem('pm_worker_id')) document.querySelector('main').prepend(document.getElementById('staff'));
+    if (localStorage.getItem('pm_worker_id')) document.querySelector('.in').prepend(document.getElementById('staff'));
   } catch (e) {}
 
   // Say nothing about opening unless the club's own answer is clear. A club with
@@ -92,6 +128,7 @@ h2{font-size:1.1rem;font-weight:600;margin:0 0 10px}
       const r = await fetch('/api/guest/menu?station=bar', { cache: 'no-store' });
       const d = r.ok ? await r.json() : null;
       const pool = d && d.ok && d.pool;
+      document.getElementById('bar-note').textContent = pool && !d.has_bar ? 'The menu is coming soon' : 'See the menu and order ahead';
       if (!pool || !['open', 'limited', 'closed'].includes(pool.status)) { line.textContent = ''; return; }
       line.textContent = pool.status === 'closed' ? 'The pool and bar are closed right now.'
         : pool.status === 'limited' ? 'The pool is open with limits today. The bar is ' + (pool.bar_open ? 'open.' : 'closed right now.')
