@@ -41,7 +41,7 @@ try:
     ok('first manager is signed in', s == 200 and boss and 'password' not in r['employee'], r); boss_id = r['employee']['id']
     for f in ('data.json', '.secret', '.vapid', 'webpush.py', 'server.py', 'backups/x.json', '.git/config', 'README.md', '../data.json', 'photos/../data.json'):
         ok(f'private file refused: {f}', call('/' + f, cookie=boss)[0] == 404)
-    ok('front page is the home screen, not management', b'id="guests"' in call('/')[1])
+    ok('front page is the home screen, not management', b'id="cards"' in call('/')[1])
     ok('management has its own address', b'page-title' in call('/maralavitchmanagement')[1])
     for f in ('', 'bar', 'bar-stock', 'order', 'maralavitchstaff', 'kds', 'pos-shared.js', 'jsQR.js', 'standalone.js', 'sw.js', 'manifest.json'):
         ok(f'page served: /{f}', call('/' + f)[0] == 200)
@@ -103,8 +103,14 @@ try:
     ok('pass shows them here', call('/api/pass/public?c=' + ob['code'])[1]['today']['status'] == 'active')
     sit(ob, 11, 'A1'); r = scan(ob['code'])['reservation']; ok('then give them a chair', r['seatLabel'] == 'A1', r)
     ok('chair is not given twice', sit(late, 11, 'A1')[0] == 409)
+    call('/api/layout', {'poolId': pid, 'seats': [{'id': 11, 'label': 'A1', 'type': 'lounger'}, {'id': 12, 'label': 'A2', 'type': 'lounger'}]}, boss)
     kim = mk(name='Kim', phone='2025550111')[1]['pass']; book(12, 'A2', 'J Kim', '202 555 0111')
     r = scan(kim['code']); ok('deck booking is matched by phone', not r['walkIn'] and r['reservation']['seatLabel'] == 'A2', r)
+    soon = (datetime.now() + timedelta(days=3)).strftime('%Y-%m-%d'); rsv = lambda **k: call('/api/guest/reservation', {'poolId': pid, 'seatIds': [11, 12], 'date': soon, 'start': '10:00', 'end': '12:00', 'party': 2, 'guestName': 'Web Guest', 'email': 'guest@example.test', 'phone': '2025550177', **k})
+    free = lambda: [x['available'] for x in call(f'/api/guest/seats?pool={pid}&date={soon}&start=11:00&end=13:00')[1]['seats']]
+    ok('too many people for the chairs', rsv(party=3)[0] == 400 and free() == [True, True])
+    s, r, _ = rsv(); ok('a guest books chairs online and gets a pass', s == 200 and '/pass?c=' in r['passUrl'] and r['reservation']['seatLabels'] == ['A1', 'A2'] and free() == [False, False], r)
+    ok('nobody else gets them', rsv(guestName='Second', phone='2025550178')[0] == 409)
     s, r, _ = sit(kim, 12, 'A2'); ok('booked guest takes their own chair', s == 200 and r['reservation']['status'] == 'active', r)
     kim2 = mk(name='Kim', phone='2025550112')[1]['pass']; book(13, 'A3', 'Kim', '2025550113')
     ok('same name, different phone is not the same guest', scan(kim2['code'])['walkIn'])

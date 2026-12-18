@@ -31,63 +31,50 @@ h1{margin:0 auto 14px;width:min(410px,80vw)}
 #shine path{animation:shimmer 4.5s ease-in-out infinite alternate}
 #shine path+path{animation-direction:alternate-reverse}
 @keyframes shimmer{from{transform:translateX(-26px)}to{transform:translateX(26px)}}
-@keyframes arrive{from{opacity:0;transform:translateY(30px)}}
-.tiles li{animation:arrive .55s cubic-bezier(.2,.9,.25,1) backwards}
-.tiles li:nth-child(1){animation-delay:.35s}.tiles li:nth-child(2){animation-delay:.43s}
-.tiles li:nth-child(3){animation-delay:.51s}.tiles li:nth-child(4){animation-delay:.59s}
-.tiles li:nth-child(5){animation-delay:.67s}
-@media(prefers-reduced-motion:reduce){#scene *,.tiles li{animation:none!important}.tile,.tile svg{transition:none!important}}
-.pool{flex:1;background:var(--purple-deep);color:var(--cream);padding:12px 18px calc(32px + env(safe-area-inset-bottom))}
-.in{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
-.guest-area{display:grid;gap:24px}
-.group-head{margin:0 2px 13px}
-.group-head h2,.group-title{font-size:1.12rem;line-height:1.25;font-weight:700;letter-spacing:.01em}
-.group-head p{margin-top:4px;color:rgba(255,248,237,.76);font-size:.94rem}
-.group-title{margin:0 2px 13px}
-.tiles{list-style:none;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
-.tile{position:relative;display:flex;align-items:stretch;min-height:150px;height:100%;gap:14px;padding:18px;border:1px solid transparent;border-radius:17px;color:var(--ink);text-decoration:none;overflow:hidden;transition:transform .18s,box-shadow .18s}
-.tile:hover{transform:translateY(-3px);box-shadow:0 8px 22px rgba(20,8,22,.18)}
-.tile:active{transform:scale(.98)}
-.tile-copy{display:flex;flex:1;min-width:0;flex-direction:column;align-items:flex-start}
-.tile-kicker{font-size:.68rem;font-weight:700;line-height:1.2;letter-spacing:.09em;text-transform:uppercase;opacity:.74}
-.tile b{display:block;margin-top:8px;font-size:1.28rem;line-height:1.1;font-weight:750;letter-spacing:-.02em;text-wrap:balance}
-.tile-desc{display:block;margin-top:7px;font-size:.88rem;line-height:1.3;opacity:.82}
-.tile svg{flex:none;width:20px;height:20px;margin:auto 0 0 auto;transition:transform .18s}
-.tile:hover svg{transform:translateX(4px)}
-.pool a:focus-visible{outline:3px solid #fff;outline-offset:3px}
-.visit-grid .reserve{grid-column:span 1;background:var(--cream)}
-.visit-grid .pass{grid-column:span 1;background:var(--amber)}
-.pool-grid .chair{grid-column:span 2;background:var(--red);color:#fff}
-.pool-grid .tab{grid-column:span 1;background:#f0d3ae}
-.pool-grid .bar{grid-column:span 1;background:#e9d7e7}
-#staff{display:block;padding-top:4px}
-#staff .group-head{text-align:center}
-#staff .group-head p{margin-top:3px}
-.staff-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-.staff-grid .tile{min-height:108px;padding:15px;background:rgba(255,248,237,.07);border-color:rgba(255,248,237,.34);color:var(--cream)}
-.staff-grid .tile b{font-size:1.05rem;margin-top:6px}
-.staff-grid .tile-desc{font-size:.8rem;margin-top:5px}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-@media(max-width:380px){
-  .pool{padding-inline:13px}.tiles{gap:8px}.tile{min-height:142px;padding:14px;border-radius:14px}
-  .tile b{font-size:1.13rem}.tile-desc{font-size:.8rem}
-  .staff-grid .tile{min-height:100px;padding:12px}
-}
-@media(min-width:760px){
-  .pool{padding-inline:28px}
-  .in{gap:34px}
-  .guest-area{gap:28px}
-  .tiles{gap:14px}
-  .visit-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .visit-grid .tile{min-height:164px;padding:22px}
-  .visit-grid .reserve,.visit-grid .pass{grid-column:span 2}
-  .pool-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .pool-grid .tile{min-height:178px;padding:21px}
-  .pool-grid .chair{grid-column:span 2}
-  .pool-grid .tab,.pool-grid .bar{grid-column:span 1}
-  .tile b{font-size:1.42rem}
-  .staff-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .staff-grid .tile{min-height:112px;padding:17px}
+/* Cards slide up but are never hidden, so nothing is lost if motion is off. */
+@keyframes arrive{from{transform:translateY(38px)}}
+.card{animation:arrive .7s cubic-bezier(.2,.9,.25,1) backwards}
+.card:nth-child(2){animation-delay:.07s}.card:nth-child(3){animation-delay:.14s}.card:nth-child(4){animation-delay:.21s}
+.pool{flex:1;display:flex;flex-direction:column;background:var(--purple-deep);color:var(--cream);padding:14px 16px calc(14px + env(safe-area-inset-bottom))}
+.in{width:100%;max-width:1120px;margin:0 auto;flex:1;display:flex;flex-direction:column}
+h2{font-size:1.5rem;line-height:1.2;font-weight:700;text-wrap:balance}
+#hello p{margin-top:3px;text-wrap:pretty}.card span span{text-wrap:pretty}
+#hello{margin-bottom:16px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-height:172px;padding:16px;border-radius:20px;color:var(--ink);text-decoration:none;overflow:hidden;transition:transform .18s}
+.card.wide{grid-column:span 2;flex-direction:row;align-items:center;min-height:132px;padding:18px 20px}
+.card b{display:block;font-size:1.22rem;line-height:1.15;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+.card.wide b{font-size:1.55rem}
+.card span span{display:block;margin-top:5px;line-height:1.3}
+.card svg{flex:none;width:84px;height:84px;transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
+.card:not(.wide) svg{order:-1;width:76px;height:76px}
+.card.wide svg{width:104px;height:104px}
+.card:hover svg{transform:rotate(-5deg) scale(1.06)}.card:active{transform:scale(.97)}
+.amber{background:var(--amber)}.orange{background:var(--orange)}.red{background:var(--red);color:#fff}.cream{background:var(--cream)}
+.pool a:focus-visible,.pool summary:focus-visible,.pool button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#taste{margin-top:34px}
+#taste .top{display:flex;align-items:baseline;justify-content:space-between;gap:14px}
+#taste .top a{color:var(--cream);padding:12px 0;white-space:nowrap}
+#reel{display:flex;gap:12px;overflow-x:auto;margin:6px -16px 0;padding:4px 16px 10px;scroll-snap-type:x proximity;scroll-padding:16px;scrollbar-width:none}
+#reel::-webkit-scrollbar{display:none}
+#reel a{flex:0 0 218px;scroll-snap-align:start;padding:16px 18px 18px;border-radius:16px;background:var(--cream);color:var(--ink);text-decoration:none;border-top:8px solid var(--amber)}
+#reel a:nth-child(3n+2){border-color:var(--orange)}#reel a:nth-child(3n){border-color:var(--red)}
+#reel b{display:block;font-size:1.1rem}#reel span{display:block;margin-top:4px;color:var(--quiet);font-size:.97rem;line-height:1.35}
+#more{margin-top:22px;text-align:center}#more a{display:inline-flex;align-items:center;min-height:44px;color:var(--cream)}
+#team{margin-top:auto;padding-top:44px;text-align:center;font-size:.9rem}
+#team summary{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;color:rgba(255,248,237,.78);cursor:pointer;list-style:none}
+#team summary::-webkit-details-marker{display:none}
+#team div{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 8px;padding-bottom:6px}
+#team div a{display:flex;align-items:center;min-height:44px;padding:0 12px;color:var(--cream)}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){#scene *,.card{animation:none!important}.card,.card svg{transition:none!important}}
+@media(min-width:800px){
+  .pool{padding-inline:32px}h2{font-size:1.8rem}#hello{margin-bottom:20px}
+  .cards{grid-template-columns:repeat(4,1fr);gap:18px}
+  .card,.card.wide{grid-column:span 1;flex-direction:column;align-items:stretch;min-height:258px;padding:22px}
+  .card svg,.card.wide svg,.card:not(.wide) svg{order:-1;width:112px;height:112px}
+  .card b,.card.wide b{font-size:1.5rem}
+  #reel{margin-inline:-32px;padding-inline:32px;scroll-padding:32px}#reel a{flex-basis:250px}
 }
 </style>
 <script src="install.js"></script>
@@ -128,33 +115,24 @@ h1{margin:0 auto 14px;width:min(410px,80vw)}
   </g>
 </svg>
 
-<main class="pool"><div class="in">
-  <section class="guest-area" id="guests" aria-labelledby="h-guests">
-    <div>
-      <div class="group-head"><h2 id="h-guests">Plan your visit</h2><p>Get set before you arrive.</p></div>
-      <ul class="tiles visit-grid">
-        <li><a class="tile reserve" href="/book"><span class="tile-copy"><span class="tile-kicker">Make a plan</span><b>Reserve a chair</b><span class="tile-desc">Choose your date, chairs, and guests.</span></span><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 13h19M14 5l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li>
-        <li><a class="tile pass" href="/mypass"><span class="tile-copy"><span class="tile-kicker">Your entry</span><b>My pool pass</b><span class="tile-desc">Your pass and pool experience, all in one place.</span></span><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 13h19M14 5l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li>
-      </ul>
-    </div>
-    <div>
-      <h3 class="group-title" id="pool-title">At the pool</h3>
-      <ul class="tiles pool-grid" aria-labelledby="pool-title">
-        <li><a class="tile chair" href="/order"><span class="tile-copy"><span class="tile-kicker">Food and drinks</span><b>Order to your chair</b><span class="tile-desc">Send an order straight to your seat.</span></span><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 13h19M14 5l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li>
-        <li><a class="tile tab" href="/mypass?tab=1"><span class="tile-copy"><span class="tile-kicker">Live seat charges</span><b>My tab</b><span class="tile-desc">See charges on your seat as they’re added.</span></span><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 13h19M14 5l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li>
-        <li><a class="tile bar" href="/bar"><span class="tile-copy"><span class="tile-kicker">Browse and order</span><b>Bar menu</b><span class="tile-desc" id="bar-note">See the menu and order ahead.</span></span><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 13h19M14 5l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li>
-      </ul>
-    </div>
-  </section>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="a-chair"><g stroke="#6f2b60" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M18 60l14 17h38M28 77v12M64 77v12" stroke-width="5"/><path d="M62 16v73" stroke-width="4"/><path d="M26 44Q62-10 98 44Z" fill="#fff8ed" stroke="none"/><path d="M26 44Q37 18 62 15Q48 24 44 44ZM55 44Q56 25 62 15Q68 25 69 44ZM80 44Q76 24 62 15Q87 18 98 44Z" fill="#c73246" stroke="none"/><path d="M26 44Q62-10 98 44Z" stroke-width="4"/></g></g><g id="a-pass"><g transform="rotate(-7 50 50)"><rect x="20" y="8" width="60" height="84" rx="9" fill="#fff" stroke="#6f2b60" stroke-width="4"/><path d="M22 17a7 7 0 0 1 7-7h42a7 7 0 0 1 7 7v7H22Z" fill="#c73246"/><path d="M31 36h15v15H31ZM54 36h15v15H54ZM31 59h15v15H31Z" fill="none" stroke="#6f2b60" stroke-width="5"/><path d="M36 41h5v5h-5ZM59 41h5v5h-5ZM36 64h5v5h-5ZM52 57h7v7h-7ZM64 57h7v7h-7ZM58 68h7v8h-7Z" fill="#6f2b60"/></g></g><g id="a-food"><g stroke-linecap="round" stroke-linejoin="round"><path d="M14 44Q16 18 42 18T70 44Z" fill="#ffa001" stroke="#6f2b60" stroke-width="4"/><path d="M12 53q7 7 15 0t15 0 15 0 15 0" fill="none" stroke="#fff8ed" stroke-width="6"/><path d="M15 62h54v5q0 9-9 9H24q-9 0-9-9Z" fill="#ffa001" stroke="#6f2b60" stroke-width="4"/><path d="M30 29l3 2M43 26l3 2M54 33l3 2" stroke="#fff8ed" stroke-width="4"/><path d="M74 38h20l-4 38H78Z" fill="#fff8ed" stroke="#6f2b60" stroke-width="4"/><path d="M84 36l5-22" stroke="#6f2b60" stroke-width="4"/><path d="M6 86h90" stroke="#6f2b60" stroke-width="6"/></g></g><g id="a-drink"><g stroke="#6f2b60" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 30H82L48 66Z" fill="#fff8ed"/><path d="M26 41H70L48 64Z" fill="#c73246" stroke="none"/><path d="M14 30H82L48 66V92M28 92H68M54 48L72 8" fill="none"/><circle cx="18" cy="27" r="12" fill="#ffa001"/></g></g><g id="a-tab"><g stroke="#6f2b60" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10h56v80l-9-7-9 7-10-7-10 7-9-7-9 7Z" fill="#fff"/><path d="M34 30h32M34 43h32" stroke="#fe610b" stroke-width="5"/><path d="M34 62h12M56 62h10" stroke-width="6"/></g></g><g id="a-sun"><circle cx="50" cy="70" r="46" fill="#ffa001"/><circle cx="50" cy="70" r="35" fill="#fe610b"/><circle cx="50" cy="70" r="24" fill="#c73246"/><circle cx="50" cy="70" r="13" fill="#8e3b7b"/><path d="M0 70q8-5 17 0t17 0 16 0 17 0 17 0 16 0V100H0Z" fill="#6f2b60"/></g></defs></svg>
 
-  <section id="staff" aria-labelledby="h-staff">
-    <div class="group-head"><h2 id="h-staff">Staff tools</h2><p>Quick access for the team.</p></div>
-    <ul class="tiles staff-grid">
-      <li><a class="tile" href="/maralavitchstaff"><span class="tile-copy"><span class="tile-kicker">Service</span><b>Staff app</b><span class="tile-desc">Orders and guest service.</span></span><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 13h19M14 5l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li>
-      <li><a class="tile" href="/maralavitchmanagement"><span class="tile-copy"><span class="tile-kicker">Operations</span><b>Management</b><span class="tile-desc">Bookings, settings, and reports.</span></span><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 13h19M14 5l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li>
-      <li><a class="tile" href="/bar-stock"><span class="tile-copy"><span class="tile-kicker">Inventory</span><b>Bar &amp; stock</b><span class="tile-desc">Keep an eye on bar supplies.</span></span><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 13h19M14 5l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li>
-    </ul>
+<main class="pool"><div class="in">
+  <div id="hello"><h2>Come spend the day</h2><p>Save your chair, then order without getting up.</p></div>
+  <div class="cards" id="cards">
+    <a class="card amber wide" href="/book"><span><b>Reserve a chair</b><span>Pick your day and your spot</span></span><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#a-chair"/></svg></a>
+    <a class="card cream wide" href="/mypass"><span><b>My pool pass</b><span>Show it at the gate to get in</span></span><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#a-pass"/></svg></a>
+    <a class="card red" href="/order"><span><b>Order to your chair</b><span>Food and drinks, brought over</span></span><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#a-food"/></svg></a>
+    <a class="card orange" href="/bar"><span><b>Order from the bar</b><span id="bar-note">See the menu and order ahead</span></span><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#a-drink"/></svg></a>
+  </div>
+
+  <section id="taste" aria-labelledby="h-taste" hidden>
+    <div class="top"><h2 id="h-taste">From the bar</h2><a href="/bar" id="all-drinks">See the whole menu</a></div>
+    <div id="reel"></div>
   </section>
+  <p id="more" hidden><a href="/book">Reserve a chair for another day</a></p>
+
+  <details id="team"><summary>Staff</summary><div><a href="/maralavitchstaff">Staff app</a><a href="/maralavitchmanagement">Management</a><a href="/bar-stock">Bar and stock</a></div></details>
 </div></main>
 
 <script src="app-url.js"></script>
@@ -174,22 +152,67 @@ h1{margin:0 auto 14px;width:min(410px,80vw)}
 
 
 
-  // Say nothing about opening unless the club's own answer is clear. A club with
-  // several pools has no single answer, so the line stays blank there.
-  const line = document.getElementById('status');
-  async function refresh() {
-    try {
-      const r = await fetch('/api/guest/menu?station=bar', { cache: 'no-store' });
-      const d = r.ok ? await r.json() : null;
-      const pool = d && d.ok && d.pool;
-      document.getElementById('bar-note').textContent = pool && !d.has_bar ? 'The menu is coming soon' : 'See the menu and order ahead';
-      if (!pool || !['open', 'limited', 'closed'].includes(pool.status)) { line.textContent = ''; return; }
-      line.textContent = pool.status === 'closed' ? 'The pool and bar are closed right now.'
-        : pool.status === 'limited' ? 'The pool is open with limits today. The bar is ' + (pool.bar_open ? 'open.' : 'closed right now.')
-        : pool.bar_open ? 'The pool and bar are open.' : 'The pool is open. The bar is closed right now.';
-    } catch (e) { line.textContent = ''; }
+  const $ = id => document.getElementById(id), line = $('status');
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const money = c => '$' + ((Number(c) || 0) / 100).toFixed(2);
+  const getJSON = async url => { const r = await fetch(url, { cache: 'no-store' }); return r.json(); };
+  const clock = t => { const [h, m] = String(t).split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
+  let code = null, pass = null, pool = null, bar = [];
+  try { code = localStorage.getItem('pool_pass_code'); } catch (e) {}
+
+  const card = (look, href, art, title, text, wide) => `<a class="card ${look}${wide ? ' wide' : ''}" href="${href}"><span><b>${title}</b><span>${text}</span></span><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#a-${art}"/></svg></a>`;
+  const put = (el, html) => { if (el.dataset.was !== html) { el.dataset.was = html; el.innerHTML = html; } };
+  const barNote = () => !pool ? 'See the menu and order ahead' : !bar.length ? 'The menu is coming soon' : pool.status !== 'closed' && pool.bar_open ? 'Open now. Order ahead' : 'Closed now. Have a look';
+
+  // What a guest needs depends on where they are: planning, holding a pass, or here.
+  function draw(tab) {
+    const q = pass ? `?pool=${encodeURIComponent(pass.poolId)}&c=${encodeURIComponent(code)}` : '';
+    const mine = '/pass?c=' + encodeURIComponent(code || '');
+    const t = pass && pass.today, first = pass ? esc(/^the$/i.test(pass.name.trim().split(/\s+/)[0]) ? pass.name.replace(/^the\s+/i, '') : pass.name.trim().split(/\s+/)[0]) : '';
+    const seats = t ? (t.seatLabels && t.seatLabels.length ? t.seatLabels : [t.seatLabel]).filter(Boolean) : [];
+    const chair = seats.length ? `${seats.length > 1 ? 'Chairs' : 'Chair'} ${seats.map(esc).join(', ')}` : '';
+    $('more').hidden = !(pass && pass.checkedIn);
+    $('all-drinks').href = '/bar' + q;
+    if (pass && pass.checkedIn) {
+      put($('hello'), `<h2>Enjoy your day, ${first}</h2>${chair ? `<p>You're in ${chair.replace('Chair', 'chair')}.</p>` : ''}`);
+      return put($('cards'), card('red', '/order' + q, 'food', 'Order to your chair', chair ? `We'll bring it to ${chair.replace('Chair', 'chair')}` : 'Food and drinks, brought over', true)
+        + card('orange', '/bar' + q, 'drink', 'Order from the bar', barNote())
+        + card('cream', mine + '#tab', 'tab', 'My tab', tab == null ? "See what you've ordered" : tab ? money(tab) + ' so far' : 'Nothing on it yet')
+        + card('amber', mine, 'sun', 'Around the pool', 'Photos, events and your pass', true));
+    }
+    const day = t && t.date ? new Date(t.date + 'T12:00') : null;
+    const when = day ? (day.toDateString() === new Date().toDateString() ? 'today' : 'on ' + day.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })) : '';
+    if (pass) {
+      put($('hello'), `<h2>Hello, ${first}</h2><p>${chair ? `${chair} ${seats.length > 1 ? 'are' : 'is'} yours ${when}${t.start ? ' from ' + esc(clock(t.start)) : ''}.` : 'Your pass is ready when you are.'}</p>`);
+      return put($('cards'), card('amber', mine, 'pass', 'My pool pass', 'Show it at the gate to get in', true)
+        + card('cream', '/book', 'chair', chair ? 'Reserve another chair' : 'Reserve a chair', 'Pick your day and your spot', true)
+        + card('red', '/order' + q, 'food', 'Order to your chair', 'Food and drinks, brought over')
+        + card('orange', '/bar' + q, 'drink', 'Order from the bar', barNote()));
+    }
+    const n = $('bar-note'); if (n) n.textContent = barNote();
   }
-  setTimeout(() => window.offerInstall && offerInstall(), 1500);
+
+  async function refresh() {
+    const [m, p] = await Promise.all([getJSON('/api/guest/menu?station=bar').catch(() => null),
+      code ? getJSON('/api/pass/public?c=' + encodeURIComponent(code)).catch(() => null) : null]);
+    pool = m && m.ok ? m.pool : null; bar = m && m.ok ? m.menu : [];
+    if (p) pass = p.ok ? p : null;
+    // Say nothing about opening unless the club's own answer is clear. A club with
+    // several pools has no single answer, so the line stays blank there.
+    line.textContent = !pool || !['open', 'limited', 'closed'].includes(pool.status) ? ''
+      : pool.status === 'closed' ? 'The pool and bar are closed right now.'
+      : pool.status === 'limited' ? 'The pool is open with limits today. The bar is ' + (pool.bar_open ? 'open.' : 'closed right now.')
+      : pool.bar_open ? 'The pool and bar are open.' : 'The pool is open. The bar is closed right now.';
+    let tab = null;
+    if (pass && pass.checkedIn) { const t = await getJSON('/api/guest/tab?c=' + encodeURIComponent(code)).catch(() => null); if (t && t.ok) tab = t.openTotal; }
+    draw(tab);
+    // A taste of the menu: drinks that have something to say for themselves.
+    const can = pool && pool.status !== 'closed' && pool.bar_open, c = pass ? '&c=' + encodeURIComponent(code) : '';
+    const show = bar.filter(x => x.desc && !x.soldOut).slice(0, 10);
+    $('taste').hidden = show.length < 3;
+    put($('reel'), show.map(x => `<a href="/bar?pool=${encodeURIComponent(pool.id)}${c}${can && !x.noOrder ? '&add=' + Number(x.id) : ''}"><b>${esc(x.name)}</b><span>${esc(x.desc)}</span></a>`).join(''));
+  }
+  setTimeout(() => window.offerInstall && offerInstall(), 9000);       // once they have had a look
   refresh();
   setInterval(() => { if (!document.hidden) refresh(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });

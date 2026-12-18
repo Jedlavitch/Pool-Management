@@ -2733,7 +2733,7 @@ class Handler(BaseHTTPRequestHandler):
             except (TypeError, ValueError): party = 0
             if not guest_name or not phone or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]{2,}", email):
                 self.send_json({'ok': False, 'error': 'Enter your name, a valid email address and a phone number with area code.'}, 400); return
-            client_ip = self.client_address[0]
+            client_ip = self.client_key('booking')      # the guest, not the host's proxy
             if too_many_bookings(client_ip):
                 self.send_json({'ok': False, 'error': 'Too many reservations from this connection in the last hour. Please try again later.'}, 429); return
             if not is_day(date_str) or not is_clock(start) or not is_clock(end) or to_minutes(start) >= to_minutes(end):

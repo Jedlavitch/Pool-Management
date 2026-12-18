@@ -5,124 +5,237 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
 <meta name="theme-color" content="#fff8ed"/>
 <title>Reserve a chair · Mar A Lavitch</title>
-<link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/>
+<link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/><link rel="apple-touch-icon" href="icon-180.png"/>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
-*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-header{padding:18px 20px;background:#fff;border-bottom:1px solid var(--edge);display:flex;align-items:center;gap:12px}header a{color:var(--purple-deep)}header h1{font-size:1.15rem;font-weight:600;margin:0;flex:1}
-main{max-width:760px;margin:0 auto;padding:20px 16px 48px}.card{background:#fff;border:1px solid var(--edge);border-radius:14px;padding:18px;margin:12px 0;box-shadow:0 2px 8px #33202e0a}
-.intro{background:var(--purple-deep);color:#fff}.intro h2{font-size:1.3rem;margin:0 0 6px}.intro p{margin:0;color:#f5e9f0}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.grid label,.field label{display:block;font-weight:600;font-size:.88rem;margin-bottom:5px}
-input,select,button{font:inherit}input:not([type=checkbox]),select{width:100%;min-height:46px;border:1px solid var(--field);border-radius:9px;background:#fff;padding:8px 11px;color:var(--ink);font-size:16px}input[type=checkbox]{width:20px;height:20px;accent-color:var(--purple);flex:none}
-button{min-height:46px;padding:10px 15px;border:0;border-radius:9px;background:var(--purple);color:#fff;font-weight:600;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}
-.field{margin-top:14px}.head{display:flex;align-items:center;gap:8px;justify-content:space-between}.head h2{font-size:1.05rem;margin:0}.muted{color:#625663;font-size:.9rem}.seats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:12px}.seat{display:flex;gap:10px;align-items:center;border:1px solid var(--edge);border-radius:9px;padding:11px;background:#fff}.seat:has(input:checked){border-color:var(--purple);background:#fff8fc}.seat.off{opacity:.55;background:#f5f1f3}.seat span{flex:1}.seat small{display:block;color:#625663;font-size:.8rem}.actions{display:flex;gap:10px;align-items:center;margin-top:16px;flex-wrap:wrap}.status{min-height:1.5em;color:#625663}.status.error{color:#a51d2d}.status.good{color:#17633c}.back{font-size:.9rem}.hidden{display:none!important}
-@media(max-width:480px){header{padding-top:calc(14px + env(safe-area-inset-top))}.card{padding:15px}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--cream);color:var(--ink);font-size:17px;line-height:1.4;min-height:100vh;-webkit-text-size-adjust:100%;overflow-x:hidden}
+[hidden]{display:none!important}
+header{text-align:center;padding:calc(60px + env(safe-area-inset-top)) 20px 4px}
+#mark{width:min(230px,60vw);margin:0 auto 18px}
+h1{font-size:1.9rem;line-height:1.15;font-weight:700;letter-spacing:-.01em}
+header p{color:var(--quiet);margin-top:6px;text-wrap:balance}
+main{max-width:660px;margin:0 auto;padding:0 20px calc(130px + env(safe-area-inset-bottom))}
+section{padding-top:34px}
+h2{font-size:1.3rem;font-weight:700;margin-bottom:12px}
+button,input,select{font:inherit;color:inherit}
+label.f{display:block;font-weight:600;margin-bottom:6px}
+input:not([type=checkbox]),select{width:100%;min-width:0;min-height:50px;padding:8px 14px;border:1px solid var(--field);border-radius:12px;background:#fff;font-size:17px;-webkit-appearance:none;appearance:none}
+select{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%236f2b60' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center/16px;padding-right:38px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
+.fields{display:grid;gap:16px}
+#days{display:flex;gap:10px;overflow-x:auto;margin:0 -20px;padding:4px 20px;scrollbar-width:none;scroll-padding:20px}#days::-webkit-scrollbar{display:none}
+#days button{flex:none;width:68px;min-height:82px;border:1px solid var(--edge);border-radius:16px;background:#fff;cursor:pointer;line-height:1.2;transition:background .2s,transform .12s}
+#days b{display:block;font-size:1.5rem;font-weight:700}#days span{display:block;font-size:.88rem;color:var(--quiet)}
+#days [aria-pressed=true]{background:var(--amber);border-color:var(--amber)}#days [aria-pressed=true] span{color:var(--ink)}
+#days button:active,.chair:active{transform:scale(.96)}
+.later{display:flex;align-items:center;gap:12px;margin-top:14px}.later label{flex:none;color:var(--quiet)}.later input{max-width:200px}
+.step{display:flex;align-items:center;gap:20px}.step b{min-width:1.6em;text-align:center;font-size:1.4rem;font-variant-numeric:tabular-nums}
+.step button{width:50px;height:50px;border-radius:50%;border:1px solid var(--field);background:#fff;font-size:1.5rem;line-height:1;cursor:pointer}.step button+b+button{background:var(--purple-deep);border-color:var(--purple-deep);color:#fff}
+.step button:disabled{opacity:.4;cursor:default}
+#avail{color:var(--quiet);margin:-6px 0 14px;min-height:1.4em}#avail.error{color:var(--red);font-weight:600}
+#seats{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:12px}
+.chair{position:relative;min-height:128px;padding:12px 8px;border:1px solid var(--edge);border-radius:16px;background:#fff;text-align:center;cursor:pointer;transition:background .2s,transform .12s}
+.chair svg{display:block;width:58px;height:58px;margin:0 auto 6px;transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
+.chair b{display:block;font-size:1.1rem}.chair span{display:block;font-size:.88rem;color:var(--quiet)}
+.chair[aria-pressed=true]{background:var(--amber);border-color:var(--amber)}.chair[aria-pressed=true] span{color:var(--ink)}.chair[aria-pressed=true] svg{transform:rotate(-5deg) scale(1.1)}
+.chair:disabled{background:none;cursor:default}.chair:disabled svg{opacity:.28}.chair:disabled b{font-weight:500;color:var(--quiet)}
+.opt{display:flex;gap:12px;align-items:flex-start;cursor:pointer}.opt input{flex:none;width:24px;height:24px;accent-color:var(--purple-deep)}
+#go{position:fixed;inset:auto 0 0;z-index:10;padding:12px 20px calc(12px + env(safe-area-inset-bottom));background:var(--cream);border-top:1px solid var(--edge)}
+#go>div{max-width:620px;margin:0 auto}
+#say{color:var(--red);font-weight:600;margin-bottom:8px}#say:empty{display:none}
+.main{display:block;width:100%;min-height:54px;padding:10px 18px;border:0;border-radius:14px;background:var(--purple-deep);color:#fff;font-weight:600;font-size:1.08rem;text-align:center;text-decoration:none;cursor:pointer}
+.main:disabled{opacity:.6}
+#done{text-align:center;padding-top:calc(72px + env(safe-area-inset-top))}
+#done h1{outline:0}#details{margin:8px 0 20px;font-size:1.08rem}
+#card{display:inline-block;padding:20px;border-radius:22px;background:var(--purple-deep);box-shadow:inset 0 8px var(--amber),inset 0 14px var(--orange),inset 0 20px var(--red);padding-top:40px;animation:pop .6s cubic-bezier(.2,1.4,.4,1) backwards}
+@keyframes pop{from{transform:scale(.86) rotate(-3deg)}}
+#qr{width:236px;min-height:236px;padding:13px;border-radius:14px;background:#fff;display:grid;place-content:center}#qr img{display:block}
+#sent{color:var(--quiet);margin:18px auto;max-width:34em}
+#done .main{max-width:360px;margin:0 auto}
+.plain{display:inline-flex;align-items:center;min-height:48px;margin-top:8px;color:var(--purple-deep);font-weight:600}
+@media(min-width:700px){.fields{grid-template-columns:1fr 1fr}.fields .full{grid-column:span 2}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<header><a href="/" aria-label="Home">← Home</a><h1 id="pool-name">Mar A Lavitch</h1></header>
+<a class="goback corner" href="/"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Home</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="a-chair" stroke="#6f2b60" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M18 60l14 17h38M28 77v12M64 77v12" stroke-width="5"/><path d="M62 16v73" stroke-width="4"/><path d="M26 44Q62-10 98 44Z" fill="#fff8ed" stroke="none"/><path d="M26 44Q37 18 62 15Q48 24 44 44ZM55 44Q56 25 62 15Q68 25 69 44ZM80 44Q76 24 62 15Q87 18 98 44Z" fill="#c73246" stroke="none"/><path d="M26 44Q62-10 98 44Z" stroke-width="4"/></g></defs></svg>
+
+<header id="top"><img class="logo" id="mark" src="logo.png" width="900" height="310" alt="Mar A Lavitch"/>
+  <h1>Reserve a chair</h1><p>You'll get your pool pass as soon as you book.</p></header>
+
 <main>
-  <section class="card intro"><h2>Reserve chairs</h2><p>Choose a date and time to see which chairs are open. You can reserve several chairs for one group.</p></section>
-  <form id="booking-form">
-    <section class="card">
-      <div class="grid">
-        <div id="pool-field"><label for="pool">Pool</label><select id="pool"></select></div>
-        <div><label for="day">Date</label><input id="day" type="date" required/></div>
-        <div><label for="start">From</label><input id="start" type="time" value="10:00" required/></div>
-        <div><label for="end">Until</label><input id="end" type="time" value="12:00" required/></div>
-        <div><label for="party">People</label><input id="party" type="number" min="1" max="30" value="2" required/></div>
-      </div>
-      <div class="actions"><button type="button" id="check">Check availability</button><span id="avail-status" class="status" role="status"></span></div>
-      <div class="field"><div class="head"><h2>Chair availability</h2><span class="muted" id="selection"></span></div><div id="seats" class="seats"></div></div>
+  <form id="form" novalidate>
+    <section aria-labelledby="h-when"><h2 id="h-when">When are you coming?</h2>
+      <div id="pool-field" hidden style="margin-bottom:18px"><label class="f" for="pool">Pool</label><select id="pool"></select></div>
+      <div id="days" role="group" aria-label="Day"></div>
+      <div class="later"><label for="day">Or a later day</label><input id="day" type="date"/></div>
+      <div class="two"><div><label class="f" for="start">From</label><select id="start"></select></div><div><label class="f" for="end">Until</label><select id="end"></select></div></div>
     </section>
-    <section class="card">
-      <h2 style="font-size:1.05rem;margin:0 0 10px">Your details</h2>
-      <div class="grid">
-        <div><label for="name">Name</label><input id="name" maxlength="60" autocomplete="name" required/></div>
-        <div><label for="email">Email for confirmation</label><input id="email" type="email" maxlength="254" autocomplete="email" required/></div>
-        <div><label for="phone">Phone</label><input id="phone" type="tel" autocomplete="tel" placeholder="Area code + number" required/></div>
-      </div>
-      <label class="muted" style="display:flex;gap:9px;align-items:flex-start;margin:12px 0 0"><input id="sms-opt-in" type="checkbox" style="margin-top:2px"/><span>Also text me the confirmation and QR pass link.</span></label>
-      <p class="muted" style="margin:10px 0 0">We’ll email your confirmation and QR pass. A staff member still checks you in.</p>
-      <div class="actions"><button id="book" type="submit" disabled>Reserve chairs</button><span id="book-status" class="status" role="status"></span></div>
+    <section aria-labelledby="h-party"><h2 id="h-party">How many people?</h2>
+      <div class="step"><button type="button" id="less" aria-label="One less person">−</button><b id="party" role="status">2</b><button type="button" id="plus" aria-label="One more person">+</button></div>
     </section>
+    <section aria-labelledby="h-seats"><h2 id="h-seats">Pick your chairs</h2>
+      <p id="avail" role="status"></p><div id="seats" role="group" aria-labelledby="h-seats"></div>
+    </section>
+    <section aria-labelledby="h-who"><h2 id="h-who">Who is it for?</h2>
+      <div class="fields">
+        <div class="full"><label class="f" for="name">Full name</label><input id="name" maxlength="60" autocomplete="name"/></div>
+        <div><label class="f" for="phone">Phone number</label><input id="phone" type="tel" autocomplete="tel" placeholder="(301) 555-0134"/></div>
+        <div><label class="f" for="email">Email</label><input id="email" type="email" maxlength="254" autocomplete="email"/></div>
+        <label class="opt full"><input id="sms" type="checkbox"/><span>Text me my confirmation too</span></label>
+      </div>
+    </section>
+    <div id="go"><div><p id="say" role="alert"></p><button class="main" id="book">Reserve</button></div></div>
   </form>
-  <section id="confirmation" class="card hidden" aria-labelledby="confirmation-title">
-    <h2 id="confirmation-title" style="font-size:1.15rem;margin:0 0 8px">Your reservation is confirmed</h2>
-    <p id="confirmation-details" class="muted"></p>
-    <p id="delivery-status" class="status" role="status"></p>
-    <div id="pass-qr" class="qr" style="display:flex;justify-content:center;margin:18px auto;padding:14px;background:#fff;min-height:220px;width:248px"></div>
-    <a id="pass-link" class="back" href="#" target="_blank" rel="noopener">Open your QR pass</a>
-    <p class="muted">Save or screenshot this QR pass. It works for your advance reservation; staff will check you in when you arrive.</p>
+
+  <section id="done" hidden>
+    <h1 id="done-h" tabindex="-1"></h1><p id="details"></p>
+    <div id="card"><div id="qr"></div></div>
+    <p id="sent" role="status"></p>
+    <a class="main" id="open-pass" href="/mypass">Open my pass</a>
+    <a class="plain" href="/">Back to home</a>
   </section>
 </main>
+
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const qs = new URLSearchParams(location.search); let POOL = Number(qs.get('pool')) || null;
-let DATA = null, checked = false, busy = false;
-const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const today = new Date(); today.setMinutes(today.getMinutes()-today.getTimezoneOffset());
-const ymd = d => d.toISOString().slice(0,10);
-const minDay = ymd(today); const max = new Date(today); max.setDate(max.getDate()+60);
-$('day').min=minDay; $('day').max=ymd(max); const tomorrow=new Date(today); tomorrow.setDate(tomorrow.getDate()+1); $('day').value=ymd(tomorrow);
-async function refreshAvailability() {
-  if (busy) return; busy=true; checked=false; $('book').disabled=true;
-  $('avail-status').className='status'; $('avail-status').textContent='Checking…';
-  $('seats').innerHTML=''; $('selection').textContent='';
-  const params = new URLSearchParams({date:$('day').value,start:$('start').value,end:$('end').value});
-  if (POOL) params.set('pool',POOL);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const plusDays = n => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d; };
+const clock = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
+const hm = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+const mins = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+let POOL = Number(new URLSearchParams(location.search).get('pool')) || null;
+let day = iso(plusDays(1)), party = 2, data = null, chosen = new Set(), asked = 0, saving = false;
+
+/* ── Day and time ── */
+function drawDays() {
+  $('days').innerHTML = [...Array(14)].map((_, i) => { const d = plusDays(i), k = iso(d);
+    return `<button type="button" data-day="${k}" aria-pressed="${k === day}" aria-label="${d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}"><span>${i ? d.toLocaleDateString('en-US', { weekday: 'short' }) : 'Today'}</span><b>${d.getDate()}</b><span>${d.toLocaleDateString('en-US', { month: 'short' })}</span></button>`; }).join('');
+  $('day').value = day;
+}
+// Today only offers times still ahead; "until" only offers times after "from".
+function drawTimes(from = mins($('start').value || '10:00'), to = mins($('end').value || '12:00')) {
+  const now = new Date(), first = day === iso(now) ? Math.floor((now.getHours() * 60 + now.getMinutes()) / 30) * 30 + 30 : 0;
+  const list = (a, b) => { const r = []; for (let t = a; t <= b; t += 30) r.push(`<option value="${hm(t)}">${clock(hm(t))}</option>`); return r.join(''); };
+  if (first > 1380) return false;
+  from = Math.min(1380, Math.max(from, first));
+  if (to <= from) to = Math.min(1410, from + 120);
+  $('start').innerHTML = list(first, 1380); $('start').value = hm(from);
+  $('end').innerHTML = list(from + 30, 1410); $('end').value = hm(to);
+  return true;
+}
+function setDay(d) {
+  if (!d || d < iso(new Date()) || d > iso(plusDays(60))) { $('day').value = day; return say('Choose a day in the next 60 days.'); }
+  day = d;
+  document.querySelectorAll('[data-day]').forEach(b => b.setAttribute('aria-pressed', b.dataset.day === day));
+  $('day').value = day; look();
+}
+$('days').onclick = e => { const b = e.target.closest('[data-day]'); if (b) setDay(b.dataset.day); };
+$('day').min = iso(new Date()); $('day').max = iso(plusDays(60));
+$('day').onchange = () => setDay($('day').value);
+$('start').onchange = $('end').onchange = () => look();
+
+/* ── People and chairs ── */
+function drawParty() { $('party').textContent = party; $('less').disabled = party < 2; $('plus').disabled = party > 29; label(); }
+$('less').onclick = () => { party--; drawParty(); };
+$('plus').onclick = () => { party++; drawParty(); };
+const picked = () => data ? data.seats.filter(s => chosen.has(String(s.id))) : [];
+const room = () => picked().reduce((n, s) => n + Number(s.capacity || 1), 0);
+function say(t) { $('say').textContent = t || ''; }
+function label() {
+  say('');
+  const p = picked();
+  $('book').textContent = p.length ? `Reserve ${p.length > 3 ? p.length + ' chairs' : p.map(s => s.label).join(', ')}` : 'Reserve';
+}
+async function look() {
+  const mine = ++asked; say('');
+  $('avail').className = '';
+  if (!drawTimes()) { data = null; $('seats').innerHTML = ''; $('avail').textContent = "It's too late to book for today. Try another day."; return label(); }
+  $('avail').textContent = 'Checking which chairs are free…';
   try {
-    const r=await (await fetch('/api/guest/seats?'+params,{cache:'no-store'})).json();
-    if (!r.ok) throw new Error(r.error||'Could not check availability.');
-    DATA=r; $('pool-name').textContent=r.pool.name||'Mar A Lavitch';
-    const seats=r.seats||[];
-    $('seats').innerHTML=seats.length?seats.map(s=>`<label class="seat ${s.available?'':'off'}"><input type="checkbox" value="${s.id}" data-capacity="${s.capacity}" ${s.available?'':'disabled'} onchange="updateSelection()"/><span><b>${esc(s.label)}</b><small>Seats ${s.capacity}${s.available?'':' · unavailable'}</small></span></label>`).join(''):'<p class="muted">No bookable chairs are set up yet.</p>';
-    checked=true;
-    $('avail-status').textContent=seats.filter(s=>s.available).length+' of '+seats.length+' chairs available for this time.';
-    updateSelection();
-  } catch(e) { $('avail-status').className='status error'; $('avail-status').textContent=e.message; }
-  finally {busy=false;}
+    const q = new URLSearchParams({ date: day, start: $('start').value, end: $('end').value }); if (POOL) q.set('pool', POOL);
+    const r = await (await fetch('/api/guest/seats?' + q, { cache: 'no-store' })).json();
+    if (mine !== asked) return;                    // a newer choice is already on its way
+    if (!r.ok) throw new Error(r.error);
+    data = r;
+    const free = r.seats.filter(s => s.available);
+    chosen = new Set(free.map(s => String(s.id)).filter(id => chosen.has(id)));
+    $('avail').textContent = !r.seats.length ? "Chairs can't be booked online yet. Please ask the front desk."
+      : free.length ? `${free.length} ${free.length === 1 ? 'is' : 'are'} free from ${clock(r.start)} to ${clock(r.end)}.` : 'Everything is taken then. Try another time or day.';
+    $('seats').innerHTML = r.seats.map(s => `<button type="button" class="chair" data-seat="${esc(s.id)}" aria-pressed="${chosen.has(String(s.id))}" ${s.available ? '' : 'disabled'}><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#a-chair"/></svg><b>${esc(s.label)}</b><span>${s.available ? (s.capacity > 1 ? `Fits ${Number(s.capacity)}` : 'Fits 1') : 'Taken'}</span></button>`).join('');
+  } catch (e) {
+    if (mine !== asked) return;
+    data = null; $('seats').innerHTML = ''; $('avail').className = 'error';
+    $('avail').textContent = e instanceof TypeError || !e.message || e.message === 'undefined' ? "Can't reach the pool right now. Check your connection and try again." : e.message;
+  }
+  label();
 }
-async function loadPools() {
-  const r=await (await fetch('/api/guest/pools',{cache:'no-store'})).json();
-  if (!r.ok || !r.pools?.length) throw new Error('No pools are available to book yet.');
-  $('pool').innerHTML=r.pools.map(p=>`<option value="${p.id}">${esc(p.name||'Pool')}</option>`).join('');
-  if (POOL && r.pools.some(p=>Number(p.id)===POOL)) $('pool').value=String(POOL);
-  else POOL=Number($('pool').value);
-  $('pool-field').hidden=r.pools.length<2;
-  $('pool').onchange=()=>{POOL=Number($('pool').value);refreshAvailability();};
-}
-function updateSelection() {
-  const selected=[...$('seats').querySelectorAll('input:checked')];
-  const capacity=selected.reduce((sum,x)=>sum+Number(x.dataset.capacity||1),0);
-  $('selection').textContent=selected.length?`${selected.length} chair${selected.length===1?'':'s'} · seats ${capacity}`:'';
-  $('book').disabled=!checked||!selected.length||capacity<Number($('party').value||1);
-}
-['day','start','end'].forEach(id=>$(id).addEventListener('change',refreshAvailability));
-$('party').addEventListener('input',updateSelection); $('check').onclick=refreshAvailability;
-$('booking-form').onsubmit=async e=>{
-  e.preventDefault(); if (!checked) return refreshAvailability();
-  const seatIds=[...$('seats').querySelectorAll('input:checked')].map(x=>Number(x.value));
-  if (!seatIds.length) return;
-  $('book').disabled=true; $('book-status').className='status'; $('book-status').textContent='Saving…';
-  try {
-    const r=await (await fetch('/api/guest/reservation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({poolId:DATA.pool.id,seatIds,date:$('day').value,start:$('start').value,end:$('end').value,party:Number($('party').value),guestName:$('name').value,email:$('email').value,phone:$('phone').value,smsOptIn:$('sms-opt-in').checked})})).json();
-    if (!r.ok) throw new Error(r.error||'Could not save the reservation.');
-    const b=r.reservation; $('book-status').textContent=''; $('confirmation').classList.remove('hidden');
-    $('confirmation-details').textContent=`${b.seatLabels.join(', ')} · ${b.date} · ${b.start}–${b.end} · Party of ${b.party}`;
-    $('pass-link').href=r.passUrl; $('pass-qr').innerHTML='';
-    const passCode=new URL(r.passUrl,location.href).searchParams.get('c');
-    if (window.QRCode && passCode) new QRCode($('pass-qr'),{text:passCode,width:220,height:220,colorDark:'#1d1420',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
-    else $('pass-qr').textContent=`Pass code: ${passCode||'Open the QR pass link below.'}`;
-    const delivery=[];
-    delivery.push(r.emailSent?`Email confirmation sent to ${$('email').value.trim()}.`:'Your reservation is saved. Email delivery is not available right now; use the QR pass below.');
-    if ($('sms-opt-in').checked) delivery.push(r.smsSent?'Text confirmation sent.':'Text confirmations are not available right now.');
-    $('delivery-status').className='status '+(r.emailSent?'good':''); $('delivery-status').textContent=delivery.join(' ');
-    checked=false; $('seats').querySelectorAll('input').forEach(x=>x.disabled=true); $('selection').textContent='';
-  } catch(err) { $('book-status').className='status error'; $('book-status').textContent=err.message; await refreshAvailability(); }
+$('seats').onclick = e => {
+  const b = e.target.closest('[data-seat]'); if (!b) return;
+  const id = b.dataset.seat, on = !chosen.has(id);
+  on ? chosen.add(id) : chosen.delete(id); b.setAttribute('aria-pressed', on); label();
 };
-loadPools().then(refreshAvailability).catch(e=>{$('avail-status').className='status error';$('avail-status').textContent=e.message;});
+
+/* ── Booking ── */
+$('form').onsubmit = async e => {
+  e.preventDefault(); if (saving) return;
+  const stop = (t, el) => { say(t); if (el) { el.scrollIntoView({ block: 'center' }); if (el.focus) el.focus({ preventScroll: true }); } };
+  if (!picked().length) return stop('Pick at least one chair.', $('h-seats'));
+  if (room() < party) return stop(`Those fit ${room()}. Pick enough for ${party} people.`, $('h-seats'));
+  if (!$('name').value.trim()) return stop('Add a name for the booking.', $('name'));
+  if ($('phone').value.replace(/\D/g, '').length < 10) return stop('Add a phone number with its area code.', $('phone'));
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test($('email').value.trim())) return stop('Check the email address.', $('email'));
+  saving = true; $('book').disabled = true; $('book').textContent = 'Reserving…'; say('');
+  try {
+    const r = await (await fetch('/api/guest/reservation', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      poolId: data.pool.id, seatIds: picked().map(s => s.id), date: data.date, start: data.start, end: data.end, party,
+      guestName: $('name').value, email: $('email').value.trim(), phone: $('phone').value, smsOptIn: $('sms').checked }) })).json();
+    if (!r.ok) { const t = r.error || "That didn't go through. Try again."; await look(); say(t); }
+    else finish(r);
+  } catch (x) { say("Can't reach the pool right now. Check with the front desk before booking again, in case it went through."); label2(); }
+  saving = false; $('book').disabled = false; if ($('book').textContent === 'Reserving…') label2();
+};
+function label2() { const t = $('say').textContent; label(); say(t); }
+function finish(r) {
+  const b = r.reservation, code = new URL(r.passUrl, location.href).searchParams.get('c');
+  try { if (code) localStorage.setItem('pool_pass_code', code); } catch (e) {}
+  $('form').hidden = $('top').hidden = true; $('done').hidden = false;
+  $('done-h').textContent = `See you ${new Date(b.date + 'T12:00').toLocaleDateString('en-US', { weekday: 'long' })}`;
+  $('details').textContent = `${b.seatLabels.length > 1 ? 'Chairs' : 'Chair'} ${b.seatLabels.join(', ')}, ${new Date(b.date + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}, ${clock(b.start)} to ${clock(b.end)}`;
+  $('qr').innerHTML = '';
+  if (window.QRCode && code) new QRCode($('qr'), { text: code, width: 210, height: 210, colorDark: '#1d1420', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+  else $('qr').textContent = `Pass code: ${code || 'open your pass below'}`;
+  $('open-pass').href = '/pass?c=' + encodeURIComponent(code || '');
+  $('sent').textContent = 'This is your pool pass. Staff scan it when you arrive. '
+    + (r.emailSent ? `We also emailed it to ${$('email').value.trim()}.` : 'Take a screenshot so you have it handy.')
+    + ($('sms').checked ? (r.smsSent ? ' We texted it to you too.' : " We couldn't send a text this time.") : '');
+  window.scrollTo(0, 0); $('done-h').focus({ preventScroll: true });
+}
+
+/* ── Start ── */
+(async function () {
+  $('done').hidden = true; drawDays(); drawTimes(600, 720); drawParty();
+  try {
+    const r = await (await fetch('/api/guest/pools', { cache: 'no-store' })).json();
+    if (r.ok && r.pools.length) {
+      if (!r.pools.some(p => Number(p.id) === POOL)) POOL = r.pools[0].id;
+      $('pool').innerHTML = r.pools.map(p => `<option value="${Number(p.id)}">${esc(p.name || 'Pool')}</option>`).join('');
+      $('pool').value = POOL; $('pool-field').hidden = r.pools.length < 2;
+      $('pool').onchange = () => { POOL = Number($('pool').value); chosen.clear(); look(); };
+    }
+  } catch (e) { /* look() says so */ }
+  look();
+  // Someone with a pass has told us who they are already.
+  try {
+    const c = localStorage.getItem('pool_pass_code'); if (!c) return;
+    const p = await (await fetch('/api/pass/public?c=' + encodeURIComponent(c))).json();
+    if (p.ok) { $('name').value = $('name').value || p.name; $('phone').value = $('phone').value || p.phone || ''; }
+  } catch (e) { /* they can type it */ }
+})();
 </script>
 </body>
 </html>
