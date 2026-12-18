@@ -40,10 +40,6 @@ input[type=text],select,textarea{width:100%;padding:13px;border:1px solid var(--
 .tot.g{font-weight:600;font-size:1.15rem;border-top:1px solid var(--line);margin-top:6px;padding-top:9px}
 .err{color:#b91c1c;font-weight:600;min-height:1.4em;margin:10px 0}
 @media (prefers-color-scheme:dark){.err{color:#fca5a5}}
-.num{font-size:3rem;font-weight:600;line-height:1.1}
-.prog{display:flex;gap:6px;margin:18px 0}
-.prog div{flex:1;border-top:5px solid var(--line);padding-top:6px;font-size:.85rem;color:var(--mut)}
-.prog div.on{border-color:var(--ok);color:var(--ink);font-weight:600}
 [hidden]{display:none!important}
 </style>
 <link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/>
@@ -52,11 +48,12 @@ header{background:none;color:var(--ink);text-align:center;padding:26px 20px 6px}
 #mark{width:min(330px,80vw);margin:0 auto 14px}#pab{width:min(250px,60vw);margin:0 auto 12px}
 header p{opacity:1;color:var(--quiet);font-size:1rem}
 h2{font-size:1.3rem;color:var(--purple);margin-top:26px}.row b{font-size:1.06rem}.row small{font-size:.95rem}
-.opt input{accent-color:var(--purple)}.err{color:var(--red)!important}.num{color:var(--orange)}
+.opt input{accent-color:var(--purple)}.err{color:var(--red)!important}
 
 #mark{width:min(250px,66vw);margin-bottom:10px}#pab{width:min(180px,46vw)}header{padding:24px 20px 4px}
-h2{font-size:1.1rem;font-weight:600;color:var(--ink)}.row b{font-weight:500;font-size:1rem}.big{border-radius:9px;font-weight:600}.num{color:var(--ink);font-weight:600}
+h2{font-size:1.1rem;font-weight:600;color:var(--ink)}.row b{font-weight:500;font-size:1rem}.big{border-radius:9px;font-weight:600}
 .rnd{font-weight:400}.note{border-radius:9px}
+body:has(#s-ticket:not([hidden])) #sub{display:none}
 </style>
 </head>
 <body>
@@ -173,16 +170,31 @@ $('send').onclick = async () => {
 };
 
 function drawTicket(o) {
-  const steps = [['new', 'Sent'], ['preparing', 'Preparing'], ['ready', 'Ready'], ['served', 'Done']];
-  const at = steps.findIndex(s => s[0] === o.kitchen), where = o.pickup ? 'the bar' : 'chair ' + esc(o.seatLabel);
-  const head = o.status === 'void' ? 'This order was cancelled' : ['Order received', 'Being prepared', o.pickup ? 'Ready for pickup' : 'On its way to you', 'Complete'][at];
-  $('s-ticket').innerHTML = `<h2 style="font-size:1.5rem">${head}</h2>
-    <p>Order for ${esc(o.guestName)}, ${o.pickup ? 'pick up at' : 'going to'} ${where}</p><div class="num">#${o.num}</div>
-    ${o.status === 'void' ? '<p class="note">Ask at the bar if you didn\'t expect this.</p>' : `<div class="prog">${steps.map((s, i) => `<div class="${i <= at ? 'on' : ''}">${s[1]}</div>`).join('')}</div>`}
-    ${o.alcohol && at < 3 && o.status !== 'void' ? '<p class="note">Have your ID ready.</p>' : ''}
-    ${o.items.map(i => `<div class="tot"><span>${i.qty} × ${esc(i.name)}</span><span>${money(i.total)}</span></div>`).join('')}
-    <div class="tot"><span>Tax</span><span>${money(o.tax)}</span></div><div class="tot g"><span>Total</span><span>${money(o.total)}</span></div>
-    <button class="big" id="more" style="margin-top:20px">Order something else</button>`;
+  const steps = [['new', 'Received', 'Your order is in'], ['preparing', 'Preparing', 'Your order is being prepared'],
+    o.pickup ? ['ready', 'Ready for pickup', 'Your order is ready'] : ['ready', 'On the way', 'Your order is on the way'],
+    o.pickup ? ['served', 'Picked up', 'Your order is complete'] : ['served', 'Delivered', 'Your order has been delivered']];
+  const at = Math.max(0, steps.findIndex(s => s[0] === o.kitchen)), off = o.status === 'void';
+  const placed = new Date(String(o.created).replace(' ', 'T')), count = o.items.reduce((n, i) => n + i.qty, 0);
+  const time = isNaN(placed) ? '' : placed.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+  const say = off ? 'Please speak with a member of staff if you have a question.' : at === 3 ? 'Thank you for ordering.'
+    : at === 2 && o.pickup ? `Please pick it up at the bar. It's under the name ${esc(o.guestName)}.` : 'This page updates on its own. You can leave it open.';
+  $('s-ticket').innerHTML = `
+    <div class="tk-head" role="status"><h2>${off ? 'This order was cancelled' : steps[at][2]}</h2><p>${say}</p></div>
+    <dl class="tk-facts">
+      <div><dt>Order</dt><dd>${o.num}</dd></div>
+      <div><dt>${o.pickup ? 'Pickup' : 'Chair'}</dt><dd>${o.pickup ? 'Bar' : esc(o.seatLabel)}</dd></div>
+      <div><dt>Placed</dt><dd>${time}</dd></div>
+    </dl>
+    ${off ? '' : `<ol class="tk-steps">${steps.map((s, i) =>
+      `<li class="${i < at || at === 3 ? 'past' : i === at ? 'now' : ''}"${i === at ? ' aria-current="step"' : ''}>${s[1]}</li>`).join('')}</ol>`}
+    ${o.alcohol && at < 3 && !off ? '<p class="tk-note">Please have your ID ready. Staff will check it before serving alcohol.</p>' : ''}
+    <section class="tk-items">
+      <h3>${count} ${count === 1 ? 'item' : 'items'}</h3>
+      ${o.items.map(i => `<div><span><b>${i.qty}</b>${esc(i.name)}</span><span>${money(i.total)}</span></div>`).join('')}
+      ${o.tax ? `<div class="q"><span>Tax</span><span>${money(o.tax)}</span></div>` : ''}
+      <div class="t"><span>Total</span><span>${money(o.total)}</span></div>
+    </section>
+    <button class="big tk-more" id="more">Place another order</button>`;
   $('more').onclick = () => { drawMenu(); show('menu'); load(); };
 }
 async function follow(open) {
