@@ -277,6 +277,9 @@ function showInside() {
   qr($('mini'), 116, IN);
   setTimeout(offerInstall, 4000);            // after the welcome has had its moment
   drawInside();
+  if (location.hash === '#tab') requestAnimationFrame(() => {
+    if (where === 'inside') $('tab').scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+  });
 }
 const last = {};                                 // what each part last showed, so a refresh never disturbs it
 const changed = (k, v) => { const s = JSON.stringify(v); if (last[k] === s) return false; last[k] = s; return true; };
