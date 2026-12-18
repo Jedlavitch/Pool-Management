@@ -1,6 +1,6 @@
 // Mar-A-Lavitch Staff Service Worker
 // Enables PWA install prompts and "Add to Home Screen" on iOS/Android.
-const CACHE = 'maralavitch-v9';
+const CACHE = 'maralavitch-v10';
 
 self.addEventListener('install', e => {
   e.waitUntil(
@@ -33,7 +33,8 @@ self.addEventListener('fetch', e => {
   // no way for the app to tell. Let those requests fail honestly; the pages
   // know how to show "can't reach the kitchen" — they can't know "this answer
   // is from an hour ago".
-  if (path.startsWith('/api/') || path.startsWith('/photos/')) return;
+  // /t/ links are NFC taps, which must never be answered from a saved copy.
+  if (path.startsWith('/t/') || path.startsWith('/api/') || path.startsWith('/photos/')) return;
 
   // The app shell is network-first with cache fallback, so the app still
   // opens on flaky WiFi but picks up deployed changes as soon as it can.

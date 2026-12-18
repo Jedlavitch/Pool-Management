@@ -371,10 +371,30 @@ td .btn-primary,td .btn-success{background:#fff;color:var(--ink);border-color:va
     <h2>Recent readings <button class="btn btn-sm" style="float:right" onclick="renderChemicals()">Refresh</button></h2>
     <div style="overflow-x:auto">
       <table>
-        <thead><tr><th>Date/Time</th><th>Type</th><th>Cl (ppm)</th><th>pH</th><th>Comb. Cl</th><th>By</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Date/Time</th><th>Type</th><th>Cl (ppm)</th><th>pH</th><th>Comb. Cl</th><th>By</th><th>Tag</th><th>Status</th><th></th></tr></thead>
         <tbody id="chem-table"></tbody>
       </table>
     </div>
+  </div>
+  <div class="card">
+    <h2>NFC tags at the pool</h2>
+    <p id="tag-rule" style="font-size:.9rem;margin-bottom:12px"></p>
+    <div class="form-row">
+      <div class="form-group" style="flex:2">
+        <label for="tag-name">Where the tag will go</label>
+        <input type="text" id="tag-name" placeholder="e.g. Pump room" maxlength="60" />
+      </div>
+      <div class="form-group" style="flex:0">
+        <label>&nbsp;</label>
+        <button class="btn btn-primary" onclick="addTag()">Add tag</button>
+      </div>
+    </div>
+    <div id="tag-list"></div>
+    <p style="font-size:.85rem;color:var(--muted);margin-top:12px">
+      To put a link on a chip: in Chrome on an Android phone, open this page and press Write to chip.
+      On an iPhone, press Copy link, then use a free app such as NFC Tools to write it as a URL.
+      Keep these links private. Anyone on staff who has one could open it without being at the pool.
+    </p>
   </div>
   <!-- QR Code card -->
   <div class="card">
@@ -382,7 +402,7 @@ td .btn-primary,td .btn-success{background:#fff;color:var(--ink);border-color:va
     <div class="qr-section">
       <div id="qrcode"></div>
       <div class="qr-info">
-        <p style="font-size:.9rem">Guards scan this code with their phone to log chemical readings from anywhere on the pool deck.</p>
+        <p style="font-size:.9rem">Guards scan this code with their phone to open the staff page.</p>
         <div class="qr-url" id="qr-url">Loading…</div>
         
       </div>
@@ -1239,6 +1259,7 @@ async function buildQR() {
   try {
     const d = await (await fetch('/api/ip')).json();
     const base = d.base_url || `http://${d.host}:${d.port}`;
+    siteBase = base;
     // Deep-link to the active pool so a scan lands staff on the right pool
     const url = activePoolId ? `${base}/maralavitchstaff?pool=${activePoolId}` : `${base}/maralavitchstaff`;
     document.getElementById('qr-url').textContent = url;
@@ -1468,6 +1489,53 @@ async function logChemical() {
   await refresh();
   renderChemicals();
 }
+// NFC tags: each holds a link staff must tap before saving a water test.
+let siteBase = location.origin;
+const tagLink = t => `${siteBase}/t/${t.token}`;
+function renderTags() {
+  const tags = (DB.tags || []).filter(inPool);
+  document.getElementById('tag-rule').textContent = tags.length
+    ? 'Staff must tap a tag before each water test at this pool. Managers can still enter one here without a tap.'
+    : 'Not in use yet. As soon as you add the first tag, staff must tap it before each water test at this pool.';
+  document.getElementById('tag-list').innerHTML = tags.map(t => `
+    <div style="padding:12px 0;border-top:1px solid var(--border)">
+      <b>${PD.esc(t.name)}</b>
+      <div style="font-size:.85rem;color:var(--muted);margin:3px 0 8px">${t.lastTap ? 'Last tap: ' + PD.esc(t.lastTap) : 'Never tapped'}</div>
+      ${'NDEFReader' in window ? `<button class="btn btn-sm btn-primary" onclick="writeTag(${t.id},this)">Write to chip</button>` : ''}
+      <button class="btn btn-sm" onclick="copyTag(${t.id},this)">Copy link</button>
+      <button class="btn btn-sm btn-danger" onclick="removeTag(${t.id})">Remove</button>
+    </div>`).join('');
+}
+async function addTag() {
+  const input = document.getElementById('tag-name');
+  const res = await api.post('/api/tag', { name: input.value, poolId: Number(activePoolId) });
+  if (!res.ok) return alert(res.error || 'Could not add the tag.');
+  input.value = '';
+  await refresh(); renderTags();
+}
+async function removeTag(id) {
+  const tags = DB.tags.filter(inPool), t = tags.find(x => x.id === id);
+  if (!confirm(`Remove "${t.name}"? The chip stops working and can't be brought back without writing it again.` +
+      (tags.length === 1 ? '\n\nThis is the last tag, so staff will be able to save water tests without tapping anything.' : ''))) return;
+  const res = await api.post('/api/tag/delete', { id });
+  if (!res.ok) return alert(res.error || 'Could not remove the tag.');
+  await refresh(); renderTags();
+}
+async function copyTag(id, btn) {
+  const link = tagLink(DB.tags.find(t => t.id === id));
+  try { await navigator.clipboard.writeText(link); btn.textContent = 'Copied'; }
+  catch (e) { prompt('Copy this link:', link); }
+}
+async function writeTag(id, btn) {
+  btn.textContent = 'Hold the phone to the chip';
+  try {
+    await new NDEFReader().write({ records: [{ recordType: 'url', data: tagLink(DB.tags.find(t => t.id === id)) }] });
+    btn.textContent = 'Written';
+  } catch (e) {
+    btn.textContent = 'Write to chip';
+    alert('The chip was not written. Turn on NFC, allow it for this site, and hold the phone still against the chip.');
+  }
+}
 async function deleteChemLog(id) {
   // local optimistic remove; no delete endpoint needed — just reload
   DB.chemicals = DB.chemicals.filter(r => r.id !== id);
@@ -1475,6 +1543,7 @@ async function deleteChemLog(id) {
 }
 async function renderChemicals() {
   await refresh();
+  renderTags();
   const logs = DB.chemicals.filter(inPool);
   const todayLogs = logs.filter(r => r.date === today());
   const lastCl = logs[0]?.cl ?? '—';
@@ -1493,9 +1562,10 @@ async function renderChemicals() {
       <td>${r.cl}</td><td>${r.ph}</td>
       <td>${r.ccl!=null?r.ccl:'—'}</td>
       <td>${r.by||'—'}</td>
+      <td>${r.tag ? PD.esc(r.tag) : 'Not scanned'}</td>
       <td>${badge(r.status)}</td>
       <td><button class="btn btn-danger" onclick="deleteChemLog(${r.id})">Delete</button></td>
-    </tr>`).join('') : `<tr><td colspan="8" class="empty">No readings yet.</td></tr>`;
+    </tr>`).join('') : `<tr><td colspan="9" class="empty">No readings yet.</td></tr>`;
 }
 
 // ── Role Colors ────────────────────────────────────────────────────────────
@@ -1930,8 +2000,8 @@ async function exportCSV() {
   const from=document.getElementById('rpt-from').value;
   const to=document.getElementById('rpt-to').value;
   const logs=DB.chemicals.filter(r=>inPool(r)&&r.date>=from&&r.date<=to);
-  const header='Date,Time,Type,Chlorine (ppm),pH,Combined Cl,By,Status,Notes\n';
-  const rows=logs.map(r=>[r.date,r.time,r.type,r.cl,r.ph,r.ccl??'',r.by,r.status,`"${(r.notes||'').replace(/"/g,'""')}"`].join(',')).join('\n');
+  const header='Date,Time,Type,Chlorine (ppm),pH,Combined Cl,By,Status,Notes,Tag scanned\n';
+  const rows=logs.map(r=>[r.date,r.time,r.type,r.cl,r.ph,r.ccl??'',r.by,r.status,`"${(r.notes||'').replace(/"/g,'""')}"`,`"${(r.tag||'').replace(/"/g,'""')}"`].join(',')).join('\n');
   const blob=new Blob([header+rows],{type:'text/csv'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
   a.download=`pool-chemical-log-${from}-to-${to}.csv`; a.click();

@@ -245,6 +245,7 @@ MANAGEMENT_API = (
     '/api/kds-token', '/api/kds-token/revoke', '/api/restore',
     '/api/inventory', '/api/inventory/delete',
     '/api/shift-request/update', '/api/break', '/api/break/delete',
+    '/api/tag', '/api/tag/delete', '/api/pool_status',
 )
 
 # ── Kitchen display devices ────────────────────────────────────────────────
@@ -409,11 +410,26 @@ STORAGE_WARNING = storage_warning()
 def default_data():
     return {'employees': [], 'chemicals': [], 'shifts': [], 'punches': [], 'announcements': [], 'resources': [], 'pool_status': 'open', 'shift_requests': [], 'notifications': [], 'shift_confirmations': {}, 'pools': [], 'breaks': [],
             'menu': [], 'layouts': [], 'reservations': [], 'orders': [], 'waitlist': [],
-            'kds_devices': [], 'passes': [], 'inventory': [], 'inventory_log': []}
+            'kds_devices': [], 'passes': [], 'inventory': [], 'inventory_log': [], 'tags': []}
 
 # Entities that belong to a single pool and carry a poolId
 POOL_SCOPED = ('shifts', 'chemicals', 'punches', 'announcements', 'resources', 'shift_requests', 'notifications', 'breaks',
-               'menu', 'layouts', 'reservations', 'orders', 'waitlist', 'kds_devices', 'passes', 'inventory', 'inventory_log')
+               'menu', 'layouts', 'reservations', 'orders', 'waitlist', 'kds_devices', 'passes', 'inventory', 'inventory_log', 'tags')
+
+# ── NFC tags at the pool ────────────────────────────────────────────────────
+# Each tag holds a link, /t/<token>. Tapping it trades the token for a pass that
+# lets that one person save one water test. Once a pool has a tag, staff can't
+# save a test there without tapping it. Kept in memory: after a restart the worst
+# that happens is somebody taps again.
+TAG_PASS_SECONDS = 15 * 60
+TAG_PASSES = {}
+
+def use_tag_pass(key, emp_id, pool_id):
+    """Spend a pass and return the tag it came from, or None if it won't do."""
+    rec = TAG_PASSES.get(key) if isinstance(key, str) else None
+    if not rec or rec['exp'] < time.time() or rec['emp'] != str(emp_id) or rec['poolId'] != pool_id:
+        return None
+    return TAG_PASSES.pop(key)
 
 # ── Apple Wallet ────────────────────────────────────────────────────────────
 # A .pkpass is a zip whose manifest is signed with an Apple-issued Pass Type ID
@@ -1126,6 +1142,13 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
         elif p in ('/worker', '/worker.html', '/maralavitchstaff'):
             serve_file(self, 'worker.html')
+        elif re.fullmatch(r'/t/[A-Za-z0-9_-]{1,64}', p):
+            # What an NFC tag opens. After the # so the token stays out of logs.
+            self.send_response(302)
+            self.send_header('Location', '/maralavitchstaff#tag=' + p[3:])
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
         elif p in ('/mypass', '/mypass.html', '/mypool'):
             serve_file(self, 'mypass.html')
         elif p in ('/pass', '/pass.html'):
@@ -1211,6 +1234,8 @@ class Handler(BaseHTTPRequestHandler):
             user = self.current_user()
             if user and user.get('role') not in MANAGEMENT_ROLES:
                 out['kds_devices'] = []
+                # With the token a guard could "tap" a tag from home.
+                out['tags'] = [{k: t.get(k) for k in ('id', 'name', 'poolId')} for t in d.get('tags', [])]
             self.send_json(out)
         elif p == '/api/orders':
             # Lightweight feed for the kitchen display and the waiters' status card.
@@ -1325,6 +1350,25 @@ class Handler(BaseHTTPRequestHandler):
 
         if p == '/api/chemical':
             body['id'] = ts()
+            user = self.current_user()
+            manager = not user or user.get('role') in MANAGEMENT_ROLES
+            pool_id = _int_or_none(body.get('poolId'))
+            if not any(x['id'] == pool_id for x in data['pools']):
+                pool_id = data['pools'][0]['id']
+            body['poolId'] = pool_id
+            body.pop('tag', None)
+            key = body.pop('tagPass', None)
+            tag = use_tag_pass(key, user['id'], pool_id) if user and key else None
+            if not tag and not manager and any(t.get('poolId') == pool_id for t in data['tags']):
+                self.send_json({'ok': False, 'needs_tag': True, 'error':
+                    'Tap the tag at the pool first, then save the water test. A tap lasts 15 minutes and covers one test.'}, 403); return
+            if not manager:
+                body['by'] = user.get('name', '')
+                body.pop('status', None)
+            if tag:
+                # The tap proves who and when, so the phone doesn't get a say.
+                body.update(tag=tag['name'], by=user.get('name', ''),
+                            date=datetime.now().strftime('%Y-%m-%d'), time=datetime.now().strftime('%H:%M'))
             if not body.get('status'):
                 cl = float(body.get('cl', 0))
                 ph = float(body.get('ph', 0))
@@ -1336,6 +1380,40 @@ class Handler(BaseHTTPRequestHandler):
             data['chemicals'].insert(0, body)
             save_data(data)
             self.send_json({'ok': True, 'id': body['id']})
+
+        elif p == '/api/tag':
+            name = str(body.get('name') or '').strip()[:60]
+            pool_id = _int_or_none(body.get('poolId'))
+            if not name or not any(x['id'] == pool_id for x in data['pools']):
+                self.send_json({'ok': False, 'error': 'Give the tag a name, like "Pump room".'}, 400); return
+            tag = {'id': ts(), 'poolId': pool_id, 'name': name, 'token': secrets.token_urlsafe(12), 'lastTap': ''}
+            data['tags'].append(tag)
+            save_data(data)
+            self.send_json({'ok': True, 'tag': tag})
+
+        elif p == '/api/tag/delete':
+            data['tags'] = [t for t in data['tags'] if t['id'] != body.get('id')]
+            save_data(data)
+            for k in [k for k, r in TAG_PASSES.items() if r['tagId'] == body.get('id')]:
+                del TAG_PASSES[k]
+            self.send_json({'ok': True})
+
+        elif p == '/api/tag/tap':
+            user = self.current_user()
+            token = str(body.get('token') or '')
+            tag = next((t for t in data['tags'] if hmac.compare_digest(t['token'].encode(), token.encode())), None)
+            if not user or not tag:
+                self.send_json({'ok': False, 'error': 'That tag is not set up for this club. Ask a manager.'}, 404); return
+            now = time.time()
+            for k in [k for k, r in TAG_PASSES.items() if r['exp'] < now or r['emp'] == str(user['id'])]:
+                del TAG_PASSES[k]
+            key = secrets.token_urlsafe(18)
+            TAG_PASSES[key] = {'emp': str(user['id']), 'tagId': tag['id'], 'name': tag['name'],
+                               'poolId': tag['poolId'], 'exp': now + TAG_PASS_SECONDS}
+            tag['lastTap'] = datetime.now().strftime('%Y-%m-%d %H:%M') + ' · ' + user.get('name', '')
+            save_data(data)
+            self.send_json({'ok': True, 'tagPass': key, 'name': tag['name'], 'poolId': tag['poolId'],
+                            'seconds': TAG_PASS_SECONDS})
 
         elif p == '/api/employee':
             body['id'] = ts()
@@ -2084,6 +2162,9 @@ class Handler(BaseHTTPRequestHandler):
             make_backup(force=True)      # so a wrong file can itself be undone
             club = default_data()
             club.update({k: v for k, v in incoming.items() if k in club})
+            if 'tags' not in incoming:
+                # A backup from before tags must not kill the ones on the wall.
+                club['tags'] = [t for t in data['tags'] if any(x['id'] == t['poolId'] for x in club['pools'])]
             for e in club['employees']:
                 if is_legacy_password(e.get('password')):
                     e['password'] = hash_password(e['password'])

@@ -1101,6 +1101,14 @@ header::after{top:0;bottom:auto;height:3px}
 <div class="screen" id="screen-chemicals">
   <p class="greeting" style="margin-bottom:3px">Chemical Reading</p>
   <p class="sub-greeting" id="chem-sub"></p>
+  <div id="chem-gate" style="display:none">
+    <div class="card" style="text-align:center;padding:26px 18px">
+      <h2 style="font-size:1.15rem;margin-bottom:8px">Tap the tag at the pool</h2>
+      <p id="gate-how" style="color:var(--muted);line-height:1.5"></p>
+      <p id="gate-where" style="margin-top:12px;font-weight:600"></p>
+    </div>
+    <button class="chem-submit" id="gate-btn" style="display:none" onclick="listenForTag()">Scan the tag</button>
+  </div>
   <div id="chem-form">
     <div class="chem-type-row">
       <button class="chem-type-btn active" id="ctype-hourly" onclick="setChemType('hourly')">Hourly check</button>
@@ -1134,7 +1142,7 @@ header::after{top:0;bottom:auto;height:3px}
     <div class="big-icon" id="chem-res-icon"></div>
     <h2 id="chem-res-title"></h2>
     <p id="chem-res-body"></p>
-    <button class="btn-again" onclick="resetChem()">Log another reading</button>
+    <button class="btn-again" onclick="showTab('chemicals')">Log another reading</button>
   </div>
 </div>
 
@@ -1229,6 +1237,11 @@ let activePoolId = null, activePoolName = '';
 let postClockInFlags = null; // start-of-shift issues to show once on home
 const urlPool = new URLSearchParams(location.search).get('pool'); // QR deep-link
 const CI_TOTAL = 3, CO_TOTAL = 3;
+// NFC: the link on a tag lands here as #tag=…, taken off the address straight
+// away so it isn't bookmarked or shared. It waits through sign-in if need be.
+let pendingTag = (location.hash.match(/^#tag=([\w-]+)$/) || [])[1] || null;
+if (pendingTag) history.replaceState(null, '', location.pathname + location.search);
+let tagPass = null;   // { key, name, poolId, until }: one tap, one water test
 
 // ── Pool scoping helpers ────────────────────────────────────────────────────
 function inPool(item) { return Number(item.poolId) === Number(activePoolId); }
@@ -1242,6 +1255,10 @@ function setPool(id, name) {
 async function afterLogin() {
   const data = await get();
   const pools = data.pools || [];
+  if (pendingTag) {
+    const token = pendingTag; pendingTag = null;
+    if (await tapTag(token, pools)) { await openAfterTap(); return; }
+  }
   if (!pools.length) { activePoolId = null; loadHome(); return; }
   const saved = Number(localStorage.getItem('pm_worker_pool'));
   const suggested = urlPool ? Number(urlPool) : null;
@@ -1397,8 +1414,8 @@ function showTab(name) {
   if (name === 'deck') renderDeck();
   if (name === 'order') renderPos();
   if (name === 'chemicals') {
-    document.getElementById('chem-sub').textContent = `Logged as ${empName}`;
     resetChem();
+    renderTagGate();
   }
 }
 
@@ -2142,6 +2159,79 @@ async function logout() {
   loadNameList();
 }
 
+// ══ NFC tags ════════════════════════════════════════════════════════════════
+// iPhones read the tag themselves and open its link, so there the page can only
+// say what to do. Chrome on Android can also listen for it from this screen.
+async function tapTag(token, pools) {
+  let r;
+  try { r = await post('/api/tag/tap', { token }); }
+  catch (e) { alert("Couldn't reach the server. Tap the tag again."); return false; }
+  if (!r.ok) { alert(r.error || 'That tag did not work. Tap it again.'); return false; }
+  tagPass = { key: r.tagPass, name: r.name, poolId: Number(r.poolId), until: Date.now() + r.seconds * 1000 };
+  const pool = pools.find(p => Number(p.id) === tagPass.poolId);
+  squareAppIdCache = (pool && pool.square_app_id) || '';
+  setPool(tagPass.poolId, pool ? pool.name : '');
+  return true;
+}
+async function openAfterTap() {
+  await loadHome();
+  if (isClockedIn) showTab('chemicals');
+  else alert('Tag scanned. Clock in, then open the water test within 15 minutes.');
+}
+function liveTagPass() {
+  return tagPass && tagPass.until > Date.now() && tagPass.poolId === Number(activePoolId) ? tagPass : null;
+}
+async function renderTagGate() {
+  const gate = document.getElementById('chem-gate'), form = document.getElementById('chem-form');
+  const pass = liveTagPass();
+  let tags = [], manager = false;
+  document.getElementById('chem-result').style.display = 'none';
+  document.getElementById('chem-sub').textContent = `Logged as ${empName}` + (pass ? ` · tag scanned: ${pass.name}` : '');
+  if (!pass) {
+    gate.style.display = form.style.display = 'none';   // until we know which to show
+    try {
+      const d = await get();
+      tags = (d.tags || []).filter(inPool);
+      manager = MGR_ROLES.includes((d.employees.find(e => String(e.id) === String(empId)) || {}).role);
+    } catch (e) { /* the server checks again when the test is saved */ }
+  }
+  const locked = !pass && tags.length > 0 && !manager;
+  gate.style.display = locked ? 'block' : 'none';
+  form.style.display = locked ? 'none' : 'block';
+  if (!locked) return;
+  const canListen = 'NDEFReader' in window;
+  document.getElementById('gate-btn').style.display = canListen ? '' : 'none';
+  document.getElementById('gate-how').textContent = canListen
+    ? 'Press Scan the tag, then hold the back of your phone against it.'
+    : 'Unlock your phone and hold the top of it against the tag. Tap the message that appears. Each test needs its own tap.';
+  document.getElementById('gate-where').textContent = tags.map(t => t.name).join(' · ');
+}
+let tagListener = null;
+async function listenForTag() {
+  const btn = document.getElementById('gate-btn');
+  if (tagListener) tagListener.abort();
+  const ctl = tagListener = new AbortController();
+  try {
+    const reader = new NDEFReader();
+    let busy = false;
+    reader.onreading = async ev => {
+      if (busy) return;
+      const rec = [...ev.message.records].find(r => r.recordType === 'url');
+      const token = rec && (new TextDecoder().decode(rec.data).match(/\/t\/([\w-]+)$/) || [])[1];
+      if (!token) return alert('That is not one of the club\'s tags.');
+      busy = true;
+      const opened = await tapTag(token, (await get()).pools || []);
+      busy = false;
+      if (opened) { ctl.abort(); btn.textContent = 'Scan the tag'; openAfterTap(); }
+    };
+    await reader.scan({ signal: ctl.signal });
+    btn.textContent = 'Ready. Hold your phone to the tag';
+  } catch (e) {
+    btn.textContent = 'Scan the tag';
+    alert('Could not start scanning. Turn on NFC in your phone settings and allow it for this site.');
+  }
+}
+
 // ══ Chemical log ═════════════════════════════════════════════════════════════
 function setChemType(t) {
   chemType = t;
@@ -2158,13 +2248,23 @@ async function submitChem() {
   btn.disabled = true; btn.textContent = 'Submitting…';
   const now = new Date();
   try {
-    await post('/api/chemical', {
+    const saved = await post('/api/chemical', {
+      tagPass: liveTagPass()?.key,
       date: ymd(now),
       time: now.toTimeString().slice(0,5),
       type: chemType, cl, ph, ccl, by: empName,
       poolId: Number(activePoolId),
       notes: document.getElementById('chem-notes-val').value
     });
+    if (!saved.ok) {
+      // A 403 has already said why (apiFetch); the numbers stay on screen
+      // unless a fresh tap is needed.
+      if (saved.needs_tag) { tagPass = null; renderTagGate(); }
+      else alert(saved.error || 'Could not save. Please try again.');
+      btn.disabled = false; btn.textContent = 'Submit reading';
+      return;
+    }
+    tagPass = null;   // used up: the next test needs its own tap
     const clOk=cl>=1&&cl<=3, phOk=ph>=7.2&&ph<=7.8, cclOk=ccl===null||ccl<0.5;
     const status=(clOk&&phOk&&cclOk)?'pass':((cl<0.5||ph<7.0||ph>8.0)?'fail':'warn');
     const icons={pass:'',warn:'',fail:''};
@@ -2186,7 +2286,6 @@ async function submitChem() {
   btn.disabled=false; btn.textContent='Submit Reading';
 }
 function resetChem() {
-  document.getElementById('chem-form').style.display='block';
   document.getElementById('chem-result').style.display='none';
   ['cl-val','ph-val','ccl-val','chem-notes-val'].forEach(id => document.getElementById(id).value='');
 }

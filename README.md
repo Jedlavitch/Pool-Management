@@ -29,6 +29,8 @@ resolves its own LAN IP and `.local` hostname so you don't have to look either o
 **Pool operations**
 - Chemical logs with automatic pass / warn / fail grading against free-chlorine, pH, and
   combined-chlorine ranges — plus CSV export for the health department
+- NFC tags: once a pool has one (Water tests → NFC tags at the pool), staff must tap it
+  before each water test. A tap lasts 15 minutes and covers one test. Managers are exempt
 - Multiple pools, each with its own status, address, tax rate, and deck layout
 - Resources and announcements pushed from management to every staff phone
 

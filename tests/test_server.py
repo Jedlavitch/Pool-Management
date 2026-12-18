@@ -58,6 +58,31 @@ try:
     local = r['punches'][0]['in']; utc = datetime.now(timezone.utc)
     ok('clock is US Eastern', any((utc + timedelta(hours=h, minutes=m)).strftime('%H:%M') == local for h in (-4, -5) for m in (0, -1)), local)
 
+    water = lambda who, **k: call('/api/chemical', {'poolId': pid, 'cl': 2, 'ph': 7.4, 'date': '2020-01-01', 'by': 'Someone else', **k}, who)
+    ok('no tags yet: guard can log water', water(guard)[0] == 200)
+    ok('guard cannot add a tag', call('/api/tag', {'poolId': pid, 'name': 'X'}, guard)[0] == 403)
+    ok('tag needs a name', call('/api/tag', {'poolId': pid, 'name': ' '}, boss)[0] == 400)
+    tag = call('/api/tag', {'poolId': pid, 'name': 'Pump room'}, boss)[1]['tag']
+    s, r, _ = water(guard); ok('with a tag, no tap means no water test', s == 403 and r['needs_tag'], r)
+    ok('odd pool ids do not get round the tag', all(water(guard, poolId=x)[0] == 403 for x in (str(pid), None, 1)) and water(guard, tag='Pump room')[0] == 403)
+    ok('manager can still log without a tap', water(boss)[0] == 200)
+    ok('guard cannot see the tag link', tag['token'] not in json.dumps(call('/api/data', cookie=guard)[1]) and tag['token'] in json.dumps(call('/api/data', cookie=boss)[1]))
+    ok('tap needs sign-in', call('/api/tag/tap', {'token': tag['token']})[0] == 401); ok('wrong tag refused', call('/api/tag/tap', {'token': 'nope'}, guard)[0] == 404)
+    tap = lambda who: call('/api/tag/tap', {'token': tag['token']}, who)[1]['tagPass']
+    ok("cannot use someone else's tap", water(guard, tagPass=tap(boss))[0] == 403)
+    key = tap(guard); s, r, _ = water(guard, tagPass=key, status='fail'); row = call('/api/data', cookie=boss)[1]['chemicals'][0]
+    ok('a tap saves one test, stamped by the server', s == 200 and row['tag'] == 'Pump room' and row['by'] == 'Guard' and row['date'] != '2020-01-01' and row['status'] == 'pass' and 'tagPass' not in row, row)
+    ok('the same tap cannot be used twice', water(guard, tagPass=key)[0] == 403)
+    class Stay(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a): return None
+    try: urllib.request.build_opener(Stay).open(f"http://127.0.0.1:{PORT}/t/{tag['token']}"); loc = ''
+    except urllib.error.HTTPError as e: loc = e.headers.get('Location')
+    ok('tag link opens the staff app', loc == '/maralavitchstaff#tag=' + tag['token'], loc)
+    ok('guard cannot change pool status', call('/api/pool_status', {'poolId': pid, 'status': 'closed'}, guard)[0] == 403)
+    old = json.load(open(os.path.join(VOL, 'data.json'))); old.pop('tags'); boss = call('/api/restore', {'data': old}, boss)[2] or boss
+    ok('a backup from before tags keeps them', len(call('/api/data', cookie=boss)[1]['tags']) == 1)
+    call('/api/tag/delete', {'id': tag['id']}, boss); ok('removing the last tag lifts the rule', water(guard)[0] == 200)
+
     inv = lambda **k: call('/api/inventory', {'poolId': pid, **k}, boss)[1]['item']['id']
     vodka, can = inv(name='Vodka', unit='oz', qty=10, low=5), inv(name='Cola', unit='can', qty=3)
     menu = lambda **k: (time.sleep(.01), call('/api/menu', {'poolId': pid, **k}, boss))[1][1]['item']['id']
