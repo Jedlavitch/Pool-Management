@@ -75,8 +75,10 @@ button:disabled{background:#2c3746;color:#8b98ab;cursor:not-allowed;}
 // A remembered pass skips this page entirely next time — a family shouldn't
 // have to sign in every Saturday. ?switch= forces the form back.
 const saved = localStorage.getItem('pool_pass_code');
+const returnToTab = new URLSearchParams(location.search).get('tab') === '1';
+const passURL = code => '/pass?c=' + encodeURIComponent(code) + (returnToTab ? '#tab' : '');
 if (saved && !new URLSearchParams(location.search).has('switch')) {
-  location.replace('/pass?c=' + encodeURIComponent(saved));
+  location.replace(passURL(saved));
 }
 
 const el = id => document.getElementById(id);
@@ -95,7 +97,7 @@ el('make-form').onsubmit = async e => {
       body: JSON.stringify({ first: el('m-first').value, surname: el('m-last').value, phone: el('m-phone').value, party: el('m-party').value }) })).json();
     if (!r.ok) { err.textContent = r.error || "That didn't work. Try again."; return; }
     try { localStorage.setItem('pool_pass_code', r.code); } catch (e) {}
-    location.href = '/pass?c=' + encodeURIComponent(r.code);
+    location.href = passURL(r.code);
   } catch (e2) { err.textContent = "Can't reach the pool right now. Try again in a moment."; }
   finally { btn.disabled = false; btn.textContent = 'Make my pass'; }
 };
@@ -117,7 +119,7 @@ async function signIn() {
     })).json();
     if (!res.ok) { err.textContent = res.error || "We couldn't match that."; return; }
     localStorage.setItem('pool_pass_code', res.code);
-    location.href = '/pass?c=' + encodeURIComponent(res.code);
+    location.href = passURL(res.code);
   } catch (e) {
     err.textContent = "Can't reach the pool right now — try again in a moment.";
   } finally {
