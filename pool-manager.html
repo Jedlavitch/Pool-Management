@@ -235,6 +235,7 @@ table{font-size:.92rem}th{font-size:.85rem;font-weight:500;color:var(--quiet)}td
 .btn-primary{background:var(--purple-deep);border-color:var(--purple-deep)}.day-pill.on{background:var(--purple-deep);border-color:var(--purple-deep)}.pay-pill,.pay-pill.card,.pay-pill.account,.pay-pill.comp{background:#f3efec;color:#4a4047}.seat-tool:hover{background:var(--page)}
 td .btn-primary,td .btn-success{background:#fff;color:var(--ink);border-color:var(--field);font-weight:500}td .btn-primary:hover,td .btn-success:hover{background:var(--page)}.badge,.pay-pill{white-space:nowrap}
 #side{display:flex;flex-direction:column;padding-bottom:0}#side nav{flex:1}#account{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--edge);margin:16px -12px 0;padding:14px 24px 18px}#account-who b,#account-who span{display:block;overflow-wrap:anywhere}#account-who b{font-weight:600}#account-who span{font-size:.86rem;color:var(--quiet)}#account-who{margin-bottom:10px}#account .btn{width:100%}
+#restore-dlg{margin:auto;border:0;border-radius:12px;padding:26px;width:min(440px,calc(100vw - 32px));color:var(--ink)}#restore-dlg::backdrop{background:rgba(42,32,40,.5)}#restore-dlg h2{font-size:1.15rem;font-weight:600;margin-bottom:10px;overflow-wrap:anywhere}#restore-dlg p{line-height:1.5}#restore-dlg div{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}
 </style>
 </head>
 <body>
@@ -253,6 +254,10 @@ td .btn-primary,td .btn-success{background:#fff;color:var(--ink);border-color:va
   </div>
 </div>
 
+<dialog id="restore-dlg" aria-labelledby="restore-title">
+  <h2 id="restore-title"></h2><p id="restore-text"></p>
+  <div><button class="btn" id="restore-no">Cancel</button><button class="btn btn-primary" id="restore-yes"></button></div>
+</dialog>
 <div class="shell">
 <aside id="side">
   <img class="logo" src="logo.png" alt="Mar A Lavitch"/>
@@ -2549,20 +2554,40 @@ async function backupNow() {
   alert(res.name ? `Snapshot taken: ${res.name}` : 'Nothing has changed since the last snapshot.');
 }
 
+// The browser's own pop-ups can be blocked, and then a "yes" never arrives and
+// nothing happens. This asks inside the page, and always says how it went.
+function restoreStep(title, text, yes, cancel = true) {
+  const d = document.getElementById('restore-dlg'), go = document.getElementById('restore-yes');
+  document.getElementById('restore-title').textContent = title;
+  document.getElementById('restore-text').textContent = text;
+  document.getElementById('restore-no').hidden = !cancel;
+  go.hidden = !yes; go.textContent = yes || '';
+  if (!d.open) d.showModal();
+  return new Promise(done => {
+    go.onclick = () => done(true);
+    document.getElementById('restore-no').onclick = () => { d.close(); done(false); };
+    d.oncancel = e => { e.preventDefault(); if (cancel) { d.close(); done(false); } };
+  });
+}
+
 async function restoreFrom(input) {
   const file = input.files[0];
   input.value = '';
   if (!file) return;
+  const stop = async text => { await restoreStep('Nothing was changed', text, 'OK', false); document.getElementById('restore-dlg').close(); };
   let club;
   try { club = JSON.parse(await file.text()); }
-  catch (e) { return alert('That file is not a backup this app can read.'); }
+  catch (e) { return stop(`"${file.name}" is not a backup this app can read.`); }
   const n = k => Array.isArray(club && club[k]) ? club[k].length : 0;
-  if (!confirm(`Replace everything on this site with "${file.name}"?\n\n`
-    + `It holds ${n('employees')} staff, ${n('menu')} menu items, ${n('shifts')} shifts and ${n('orders')} orders.\n\n`
-    + 'What is here now is backed up first. Your own sign-in and role stay as they are.')) return;
-  const res = await api.post('/api/restore', {data: club});
-  if (!res.ok) return alert(res.error || 'Could not load that backup.');
-  alert(`Loaded ${res.employees} staff and ${res.menu} menu items.`);
+  if (!await restoreStep(`Replace everything on ${location.host}?`,
+    `"${file.name}" holds ${n('employees')} staff, ${n('menu')} menu items, ${n('shifts')} shifts and ${n('orders')} orders. `
+    + 'What is here now is backed up first. Your own sign-in and role stay as they are.', 'Replace everything')) return;
+  restoreStep('Loading the backup', 'Please keep this page open.', '', false);
+  let res;
+  try { res = await api.post('/api/restore', {data: club}); }
+  catch (e) { return stop(e.message === 'Signed out' ? 'You were signed out. Sign in and try again.' : "The server couldn't be reached. Check your connection and try again."); }
+  if (!res.ok) return stop(res.error || 'That backup could not be loaded.');
+  await restoreStep('Backup loaded', `${res.employees} staff and ${res.menu} menu items are now on the site.`, 'Done', false);
   location.reload();
 }
 
