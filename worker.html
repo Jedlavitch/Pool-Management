@@ -806,6 +806,7 @@ header::after{top:0;bottom:auto;height:3px}
 .menu-tile{border-width:1px;border-radius:8px}.menu-tile .nm{font-size:.86rem;font-weight:500}.menu-tile .pr{color:var(--muted);font-weight:500}
 .btn-next,.clock-btn,.sheet-btn{border-radius:8px!important;box-shadow:none!important}
 [data-theme="dark"] .btn-next:not(.btn-in):not(.btn-out),[data-theme="dark"] .day-pip.today{background:#8e3b7b;color:#fff}
+.acct{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:22px;padding:14px 0;border-top:1px solid var(--border);color:var(--muted)}.acct b{color:var(--text);font-weight:600}.acct button{flex:none;min-height:44px;padding:8px 18px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);font-weight:500;font-size:.95rem;cursor:pointer}
 </style>
 </head>
 <body>
@@ -950,8 +951,8 @@ header::after{top:0;bottom:auto;height:3px}
   <div id="home-kitchen"></div>
   <div id="home-breaks"></div>
   <div id="home-today"></div>
-  <button class="logout-link" onclick="switchPool()" style="margin-top:18px;color:var(--blue)">Switch pool</button>
-  <button class="logout-link" onclick="logout()" style="margin-top:8px">Sign out</button>
+  <div class="acct"><span>Signed in as <b id="acct-name"></b></span><button onclick="logout()">Sign out</button></div>
+  <button class="logout-link" onclick="switchPool()" style="color:var(--blue)">Switch pool</button>
 </div>
 
 <!-- ── SCHEDULE ───────────────────────────────────────────────────────── -->
@@ -1573,6 +1574,7 @@ async function renderBoard() {
 // ══ Home ════════════════════════════════════════════════════════════════════
 async function loadHome() {
   const data = await get();
+  document.getElementById('acct-name').textContent = empName;
   document.getElementById('home-greeting').textContent = `Good ${(h => h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening')(new Date().getHours())}, ${empName.split(' ')[0]}`;
   document.getElementById('home-date').textContent =
     new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
@@ -2085,6 +2087,13 @@ async function selectWorker(id, name, hasPassword) {
     show('password');
     setTimeout(() => document.getElementById('pw-input').focus(), 160);
   } else {
+    // No password set still means signing in: the server has to open a session,
+    // and on the public site it may refuse until a manager sets one.
+    let r;
+    try {
+      r = await (await fetch('/api/auth', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({empId: String(id), password: ''})})).json();
+    } catch (e) { return alert("Couldn't reach the server. Check your connection and try again."); }
+    if (!r.ok) return alert(r.error || 'Could not sign in. Ask a manager to set a password for you.');
     empId = String(id); empName = name;
     localStorage.setItem('pm_worker_id', empId);
     localStorage.setItem('pm_worker_name', empName);
@@ -2106,17 +2115,21 @@ async function submitPassword() {
       localStorage.setItem('pm_worker_name', empName);
       await afterLogin();
     } else {
-      document.getElementById('pw-err').textContent = 'Incorrect password. Try again.';
+      document.getElementById('pw-err').textContent = res.error || 'Incorrect password. Try again.';
       document.getElementById('pw-input').value = '';
       document.getElementById('pw-input').focus();
     }
   } catch(e) {
-    document.getElementById('pw-err').textContent = 'Connection error. Are you on the pool WiFi?';
+    document.getElementById('pw-err').textContent = "Couldn't reach the server. Check your connection and try again.";
   }
-  btn.disabled = false; btn.textContent = 'Sign In →';
+  btn.disabled = false; btn.textContent = 'Sign in';
 }
 function backToNames() { pendingEmpId = null; pendingEmpName = null; show('name'); }
-function logout() {
+async function logout() {
+  // Ends the session itself. Clearing the name alone would leave the next
+  // person on a shared phone signed in as the last one.
+  try { await fetch('/api/logout', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}); }
+  catch (e) { return alert("Couldn't reach the server, so you are still signed in. Please try again."); }
   localStorage.removeItem('pm_worker_id');
   localStorage.removeItem('pm_worker_name');
   empId = null; empName = null; isClockedIn = false;
@@ -3321,7 +3334,10 @@ async function init() {
   const savedName = localStorage.getItem('pm_worker_name');
   let sessionLives = false;
   if (savedId && savedName) {
-    try { sessionLives = (await fetch('/api/me')).ok; } catch (e) { sessionLives = false; }
+    try { const me = await fetch('/api/me');
+      const who = me.ok ? await me.json() : null;
+      // The phone may remember one name while the session is someone else's
+      sessionLives = !!who && (who.id == null || String(who.id) === String(savedId)); } catch (e) { sessionLives = false; }
   }
   if (sessionLives) {
     empId = savedId; empName = savedName;

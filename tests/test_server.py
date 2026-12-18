@@ -99,6 +99,7 @@ try:
     ok('they stay signed in with their new password', call('/api/me', cookie=boss)[0] == 200 and call('/api/auth', {'empId': 555, 'password': 'bosspw'})[0] == 200 and call('/api/auth', {'empId': 555, 'password': 'leaked'})[0] == 401)
     stranger = json.loads(json.dumps(snap)); stranger['employees'] = [e for e in stranger['employees'] if e['id'] != boss_id]
     s, r, boss = call('/api/restore', {'data': stranger}, boss); ok('someone missing from the file is kept', s == 200 and r['employees'] == 2 and call('/api/me', cookie=boss)[0] == 200, r); boss_id = 555
+    s, r, gone = call('/api/logout', {}, boss); ok('signing out ends the session on that device', s == 200 and call('/api/data', cookie=gone or '')[0] == 401, (r, gone))
     for i in range(10): call('/api/auth', {'empId': boss_id, 'password': 'bad'}, ip='6.6.6.6')
     ok('guessing is stopped', call('/api/auth', {'empId': boss_id, 'password': 'bosspw'}, ip='6.6.6.6')[0] == 429)
     ok('others on the same wifi still get in', call('/api/auth', {'empId': gid, 'password': 'gpw'}, ip='6.6.6.6')[0] == 200)

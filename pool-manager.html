@@ -193,7 +193,7 @@ table{font-size:.96rem} th{text-transform:none;letter-spacing:0;font-size:.9rem;
 .tline small{display:block;color:var(--quiet);font-size:.9rem}.tline .side{text-align:right;font-variant-numeric:tabular-nums}
 .none{color:var(--quiet)}
 .alert{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:#ffe9bd;border-radius:14px;padding:12px 16px;margin-bottom:12px;font-weight:600}
-#gate{background:var(--cream)!important}.gate-card{border:1px solid var(--edge)}.gate-card .logo{width:230px;margin:0 auto 14px}#gate-go{background:var(--purple)!important;min-height:48px}
+#gate{background:var(--cream)!important}.gate-card{border:1px solid var(--edge)}.gate-card .logo{width:230px;margin:0 auto 14px}#gate-go{background:var(--purple-deep)!important;min-height:48px}
 @media (max-width:900px){
   #side{position:fixed;z-index:200;left:0;transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility .2s;width:min(290px,84vw)}
   .menu-open #side{transform:none;visibility:visible}
@@ -234,6 +234,7 @@ table{font-size:.92rem}th{font-size:.85rem;font-weight:500;color:var(--quiet)}td
 @media (max-width:900px){header{padding:10px 16px;min-height:0}header h1{font-size:1.15rem}.page{padding:18px 16px 48px}.card{padding:18px}#side nav button{min-height:42px}input,select,textarea,.btn{min-height:44px}.stat-box{padding:14px 16px}}
 .btn-primary{background:var(--purple-deep);border-color:var(--purple-deep)}.day-pill.on{background:var(--purple-deep);border-color:var(--purple-deep)}.pay-pill,.pay-pill.card,.pay-pill.account,.pay-pill.comp{background:#f3efec;color:#4a4047}.seat-tool:hover{background:var(--page)}
 td .btn-primary,td .btn-success{background:#fff;color:var(--ink);border-color:var(--field);font-weight:500}td .btn-primary:hover,td .btn-success:hover{background:var(--page)}.badge,.pay-pill{white-space:nowrap}
+#side{display:flex;flex-direction:column;padding-bottom:0}#side nav{flex:1}#account{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--edge);margin:16px -12px 0;padding:14px 24px 18px}#account-who b,#account-who span{display:block;overflow-wrap:anywhere}#account-who b{font-weight:600}#account-who span{font-size:.86rem;color:var(--quiet)}#account-who{margin-bottom:10px}#account .btn{width:100%}
 </style>
 </head>
 <body>
@@ -275,6 +276,10 @@ td .btn-primary,td .btn-success{background:#fff;color:var(--ink);border-color:va
     <h3>Setup</h3>
     <button data-page="pools" onclick="showPage('pools')">Pools and backups</button>
   </nav>
+  <div id="account">
+    <div id="account-who" hidden><b id="account-name"></b><span id="account-role"></span></div>
+    <button class="btn" id="account-btn" onclick="signOut()">Sign out</button>
+  </div>
 </aside>
 <div id="shade" onclick="toggleMenu(false)"></div>
 <div class="main">
@@ -2631,6 +2636,23 @@ async function revokePass(id, name) {
 // leaving "Pool Owner" out locks the owner out of their own club.
 const GATE_ROLES = ['Pool Owner', 'Owner', 'Manager', 'Staffer'];
 
+async function signOut() {
+  try { await fetch('/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); }
+  catch (e) { return alert("Couldn't reach the server, so you are still signed in. Please try again."); }
+  sessionStorage.removeItem('mal-mgmt-signed-in');
+  location.href = location.pathname;   // a fresh page, so none of the club's data is left on screen
+}
+
+async function showAccount() {
+  try {
+    const me = await (await fetch('/api/me')).json();
+    if (!me.name) return;
+    document.getElementById('account-name').textContent = me.name;
+    document.getElementById('account-role').textContent = me.role;
+    document.getElementById('account-who').hidden = false;
+  } catch (e) { /* the button still works without the name */ }
+}
+
 async function openGate() {
   const gate = document.getElementById('gate');
   const who  = document.getElementById('gate-who');
@@ -2733,6 +2755,7 @@ async function openGate() {
   document.getElementById('sched-date').value = today();
   document.getElementById('brk-date').value = today();
   await refresh();
+  showAccount();
   const at = location.hash.slice(1);
   showPage(at && document.getElementById('page-' + at) ? at : 'today');
   buildQR();

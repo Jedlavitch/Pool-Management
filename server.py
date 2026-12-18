@@ -692,8 +692,9 @@ def load_data():
         save_data(data)
     return data
 
-def restore_problem(d):
-    """Why this file can't replace the club, or '' if it can."""
+def restore_problem(d, keeper=None):
+    """Why this file can't replace the club, or '' if it can. `keeper` is the
+    person loading it, whose own sign-in is carried over."""
     if not isinstance(d, dict) or not isinstance(d.get('employees'), list) \
        or not isinstance(d.get('pools'), list):
         return 'That is not a Mar A Lavitch backup file.'
@@ -704,7 +705,7 @@ def restore_problem(d):
             return f'That backup is damaged ("{k}" is not readable).'
     if any('id' not in x for x in d['employees'] + d['pools']):
         return 'That backup is damaged (a record has no id).'
-    if IS_PUBLIC and not ADMIN_PASSWORD and not any(
+    if IS_PUBLIC and not ADMIN_PASSWORD and not (keeper or {}).get('password') and not any(
             e.get('password') and e.get('role') in MANAGEMENT_ROLES for e in d['employees']):
         return 'Nobody in that backup could sign in here: no manager in it has a password.'
     return ''
@@ -2069,7 +2070,7 @@ class Handler(BaseHTTPRequestHandler):
             # menu get from the office computer onto the website, and the way
             # back after a bad day.
             incoming = body.get('data')
-            problem = restore_problem(incoming)
+            problem = restore_problem(incoming, self.current_user())
             if problem:
                 self.send_json({'ok': False, 'error': problem}, 400); return
             make_backup(force=True)      # so a wrong file can itself be undone
