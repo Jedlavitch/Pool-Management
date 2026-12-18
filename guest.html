@@ -30,23 +30,23 @@
 body{
   font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Helvetica,Arial,sans-serif;
   background:var(--bg);color:var(--text);min-height:100vh;max-width:480px;margin:0 auto;
-  -webkit-font-smoothing:antialiased;letter-spacing:-.011em;padding-bottom:96px;
+  -webkit-font-smoothing:antialiased;padding-bottom:96px;
 }
 header{
   background:linear-gradient(135deg,var(--blue) 0%,var(--blue-dk) 100%);color:#fff;
   padding:18px 16px;position:sticky;top:0;z-index:40;box-shadow:0 2px 12px rgba(0,0,0,.18);
 }
 .h-top{display:flex;align-items:center;justify-content:space-between;gap:10px;}
-.h-title{font-size:1.15rem;font-weight:800;letter-spacing:-.02em;}
-.h-sub{font-size:.76rem;opacity:.85;margin-top:3px;}
+.h-title{font-size:1.15rem;font-weight:600;}
+.h-sub{font-size:.82rem;opacity:.85;margin-top:3px;}
 .chair-chip{
   background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.35);color:#fff;
-  border-radius:20px;padding:7px 13px;font-size:.8rem;font-weight:800;cursor:pointer;
+  border-radius:20px;padding:7px 13px;font-size:.82rem;font-weight:600;cursor:pointer;
   font-family:inherit;white-space:nowrap;
 }
 .screen{display:none;padding:16px;}
 .screen.active{display:block;}
-.lbl{font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;
+.lbl{font-size:.82rem;font-weight:600;
   color:var(--muted);margin:18px 0 8px;}
 .lbl:first-child{margin-top:4px;}
 .card{background:var(--card);border-radius:var(--r);padding:16px;box-shadow:var(--shadow);margin-bottom:12px;}
@@ -55,18 +55,18 @@ header{
 /* Chair picker */
 .intro{text-align:center;padding:26px 8px 20px;}
 .intro .em{font-size:2.8rem;}
-.intro h1{font-size:1.35rem;font-weight:800;margin-top:10px;}
+.intro h1{font-size:1.35rem;font-weight:600;margin-top:10px;}
 .intro p{font-size:.9rem;color:var(--muted);margin-top:7px;line-height:1.5;}
 .seat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
 .seat-btn{padding:15px 4px;border:1.5px solid var(--border);border-radius:var(--r-sm);background:var(--card);
-  color:var(--text);font-size:.92rem;font-weight:800;cursor:pointer;font-family:inherit;box-shadow:var(--shadow);}
+  color:var(--text);font-size:.92rem;font-weight:600;cursor:pointer;font-family:inherit;box-shadow:var(--shadow);}
 .seat-btn:active{background:var(--blue-lt);border-color:var(--blue);}
 
 /* Menu */
 .cats{display:flex;gap:7px;overflow-x:auto;padding-bottom:9px;margin-bottom:6px;}
 .cats::-webkit-scrollbar{display:none;}
 .cat{flex-shrink:0;padding:9px 15px;border-radius:20px;border:1.5px solid var(--border);background:var(--card);
-  color:var(--muted);font-size:.8rem;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap;}
+  color:var(--muted);font-size:.82rem;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap;}
 .cat.on{background:var(--blue);border-color:var(--blue);color:#fff;}
 .item{background:var(--card);border-radius:var(--r-sm);padding:13px 14px;margin-bottom:8px;box-shadow:var(--shadow);
   display:flex;align-items:center;gap:13px;cursor:pointer;font-family:inherit;width:100%;text-align:left;
@@ -74,11 +74,11 @@ header{
 .item:active{border-color:var(--blue);}
 .item .em{font-size:1.7rem;flex-shrink:0;width:34px;text-align:center;}
 .item .body{flex:1;min-width:0;}
-.item .nm{font-size:.94rem;font-weight:800;}
-.item .ds{font-size:.76rem;color:var(--muted);margin-top:2px;line-height:1.35;}
-.item .pr{font-size:.95rem;font-weight:800;color:var(--blue);white-space:nowrap;}
+.item .nm{font-size:.94rem;font-weight:600;}
+.item .ds{font-size:.82rem;color:var(--muted);margin-top:2px;line-height:1.35;}
+.item .pr{font-size:.95rem;font-weight:600;color:var(--blue);white-space:nowrap;}
 .item .badge{background:var(--green);color:#fff;border-radius:11px;min-width:22px;height:22px;padding:0 6px;
-  font-size:.72rem;font-weight:800;line-height:22px;text-align:center;}
+  font-size:.82rem;font-weight:600;line-height:22px;text-align:center;}
 
 /* Cart bar */
 .bar{position:fixed;left:0;right:0;bottom:0;max-width:480px;margin:0 auto;padding:12px 16px 22px;z-index:50;
@@ -87,62 +87,58 @@ header{
   transition:transform .24s cubic-bezier(.2,.9,.3,1),opacity .18s,visibility .24s;}
 .bar.up{transform:translateY(0);opacity:1;visibility:visible;}
 .bar button{width:100%;padding:16px 18px;border:none;border-radius:var(--r);background:var(--blue);color:#fff;
-  font-size:.98rem;font-weight:800;cursor:pointer;font-family:inherit;
+  font-size:.98rem;font-weight:600;cursor:pointer;font-family:inherit;
   display:flex;justify-content:space-between;align-items:center;box-shadow:0 8px 24px rgba(2,132,199,.45);}
 
 /* Cart lines */
 .line{background:var(--card);border-radius:var(--r-sm);padding:12px 13px;margin-bottom:8px;box-shadow:var(--shadow);}
 .line-top{display:flex;align-items:center;gap:11px;}
 .line-nm{flex:1;min-width:0;}
-.line-nm .n{font-size:.9rem;font-weight:800;}
-.line-nm .p{font-size:.74rem;color:var(--muted);margin-top:1px;}
-.line-tot{font-size:.92rem;font-weight:800;min-width:58px;text-align:right;}
+.line-nm .n{font-size:.9rem;font-weight:600;}
+.line-nm .p{font-size:.82rem;color:var(--muted);margin-top:1px;}
+.line-tot{font-size:.92rem;font-weight:600;min-width:58px;text-align:right;}
 .qty{display:flex;align-items:center;gap:3px;background:var(--card2);border-radius:9px;padding:3px;}
 .qty button{width:30px;height:30px;border:none;border-radius:7px;background:var(--card);color:var(--text);
-  font-size:1.05rem;font-weight:800;cursor:pointer;font-family:inherit;line-height:1;box-shadow:var(--shadow);}
-.qty span{min-width:24px;text-align:center;font-size:.88rem;font-weight:800;}
+  font-size:1.05rem;font-weight:600;cursor:pointer;font-family:inherit;line-height:1;box-shadow:var(--shadow);}
+.qty span{min-width:24px;text-align:center;font-size:.88rem;font-weight:600;}
 .note-in{width:100%;margin-top:9px;padding:9px 11px;border:1.5px solid var(--border);border-radius:9px;
-  font-size:.8rem;font-family:inherit;background:var(--bg);color:var(--text);}
+  font-size:.82rem;font-family:inherit;background:var(--bg);color:var(--text);}
 
 /* Totals + fields */
 .tot{display:flex;justify-content:space-between;font-size:.87rem;padding:5px 0;color:var(--muted);font-weight:600;}
 .tot.grand{border-top:1.5px solid var(--border);margin-top:7px;padding-top:10px;font-size:1.15rem;
-  font-weight:800;color:var(--text);}
+  font-weight:600;color:var(--text);}
 .fld{margin-bottom:12px;}
-.fld label{display:block;font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;
+.fld label{display:block;font-size:.82rem;font-weight:600;
   color:var(--muted);margin-bottom:6px;}
 .fld input,.fld textarea{width:100%;padding:13px;border:1.5px solid var(--border);border-radius:var(--r-sm);
   font-size:.95rem;font-family:inherit;background:var(--card);color:var(--text);}
 .fld input:focus,.fld textarea:focus{outline:none;border-color:var(--blue);}
 .go-btn{width:100%;padding:17px;border:none;border-radius:var(--r);background:var(--green);color:#fff;
-  font-size:1rem;font-weight:800;cursor:pointer;font-family:inherit;box-shadow:var(--shadow-md);}
+  font-size:1rem;font-weight:600;cursor:pointer;font-family:inherit;box-shadow:var(--shadow-md);}
 .go-btn:disabled{background:var(--border);color:var(--muted);cursor:not-allowed;box-shadow:none;}
 .ghost{width:100%;padding:13px;background:none;border:none;color:var(--muted);font-size:.84rem;
-  font-weight:700;cursor:pointer;font-family:inherit;margin-top:10px;}
+  font-weight:600;cursor:pointer;font-family:inherit;margin-top:10px;}
 
 /* Ticket / status */
-.tick{background:var(--card);border-radius:var(--r);padding:24px 18px;box-shadow:var(--shadow-md);text-align:center;}
-.tick .em{font-size:3rem;}
-.tick h2{font-size:1.3rem;font-weight:800;margin:9px 0 4px;}
-.tick .sub{font-size:.88rem;color:var(--muted);line-height:1.5;}
-.tick .num{display:inline-block;background:var(--blue-lt);color:var(--blue);border-radius:12px;
-  padding:9px 18px;font-size:1.5rem;font-weight:800;margin:14px 0 6px;}
-.steps{display:flex;gap:5px;margin:20px 0 6px;}
-.step{flex:1;text-align:center;}
-.step .dot{width:100%;height:5px;border-radius:3px;background:var(--border);margin-bottom:7px;}
-.step.on .dot{background:var(--green);}
-.step .t{font-size:.63rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);}
-.step.on .t{color:var(--green);}
-.rcpt{text-align:left;border-top:1.5px dashed var(--border);margin-top:18px;padding-top:14px;font-size:.84rem;}
-.rcpt div{display:flex;justify-content:space-between;padding:3px 0;}
-.send-row{display:flex;gap:8px;margin-top:14px;}
-.send-row a{flex:1;padding:13px;border-radius:var(--r-sm);background:var(--card2);color:var(--text);
-  border:1.5px solid var(--border);font-size:.86rem;font-weight:800;text-decoration:none;text-align:center;}
 .warn{background:var(--yellow-lt);color:var(--yellow);border-radius:var(--r-sm);padding:12px 14px;
-  font-size:.82rem;font-weight:700;margin-bottom:12px;line-height:1.45;}
+  font-size:.82rem;font-weight:600;margin-bottom:12px;line-height:1.45;}
 </style>
 <link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/>
-<style>header{background:var(--purple);box-shadow:none}.lbl,.fld label{text-transform:none;letter-spacing:0;font-size:1rem;color:var(--ink)}.item,.card{border:1px solid var(--edge)}.item .ds{font-size:.9rem;display:block}.item .nm{display:block;font-size:1rem}.bar button{box-shadow:none}.step .t{text-transform:none;letter-spacing:0;font-size:.82rem}</style>
+<style>header{background:var(--purple);box-shadow:none}.lbl,.fld label{text-transform:none;letter-spacing:0;font-size:1rem;color:var(--ink)}.item,.card{border:1px solid var(--edge)}.item .ds{font-size:.9rem;display:block}.item .nm{display:block;font-size:1rem}.bar button{box-shadow:none}.step .t{text-transform:none;letter-spacing:0;font-size:.82rem}
+header{background:#fff;color:var(--ink);border-bottom:1px solid var(--edge);border-top:3px solid var(--purple)}header *{color:inherit}#chair-chip{background:var(--accent-soft);color:var(--purple-deep)}
+.go-btn{background:var(--purple-deep);box-shadow:none!important;border-radius:9px}.card,.line,.item{box-shadow:none;border:1px solid var(--edge);border-radius:10px}.seat-btn{border-width:1px;border-radius:8px}
+.tk-head{padding:26px 0 22px}.tk-head h2{font-size:1.6rem;font-weight:600;line-height:1.2;text-wrap:balance}.tk-head p{color:var(--quiet);margin-top:6px}
+.tk-facts{display:grid;grid-template-columns:repeat(3,1fr);border-block:1px solid var(--edge);padding:16px 0}.tk-facts dt{font-size:.88rem;color:var(--quiet)}.tk-facts dd{font-size:1.35rem;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+.tk-steps{list-style:none;padding:24px 0 8px}.tk-steps li{position:relative;padding:0 0 22px 32px;line-height:20px;color:var(--quiet)}
+.tk-steps li::before{content:"";box-sizing:border-box;position:absolute;left:0;top:2px;width:16px;height:16px;border-radius:50%;border:2px solid var(--field);background:var(--page);z-index:1}
+.tk-steps li:not(:last-child)::after{content:"";position:absolute;left:7px;top:18px;bottom:-2px;width:2px;background:var(--field)}
+.tk-steps .past{color:var(--ink)}.tk-steps .past::before{background:var(--purple-deep);border-color:var(--purple-deep)}.tk-steps .past::after{background:var(--purple-deep)!important}
+.tk-steps .now{color:var(--ink);font-weight:600}.tk-steps .now::before{border:5px solid var(--purple-deep);background:#fff}
+.tk-items{background:#fff;border:1px solid var(--edge);border-radius:10px;padding:16px 18px}.tk-items h3{font-size:.95rem;font-weight:600;margin-bottom:6px}
+.tk-items div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;font-variant-numeric:tabular-nums}.tk-items b{display:inline-block;min-width:24px;font-weight:600}.tk-items .q{color:var(--quiet)}.tk-items .t{border-top:1px solid var(--edge);margin-top:6px;padding:12px 0 0;font-weight:600;font-size:1.05rem}
+.tk-more{margin-top:20px}
+</style>
 </head>
 <body>
 
@@ -168,7 +164,7 @@ header{
     <input id="chair-typed" placeholder="e.g. A7" autocomplete="off" autocapitalize="characters"
       onkeydown="if(event.key==='Enter')useTypedChair()"/>
   </div>
-  <button class="go-btn" onclick="useTypedChair()">That's my chair →</button>
+  <button class="go-btn" onclick="useTypedChair()">Continue</button>
   <p class="lbl">Or tap it below</p>
   <div class="seat-grid" id="seat-grid"></div>
 </div>
@@ -189,25 +185,21 @@ header{
   <p class="lbl">Your details</p>
   <div class="fld">
     <label>Name</label>
-    <input id="g-name" placeholder="So we can call it out" autocomplete="name"/>
-  </div>
-  <div class="fld">
-    <label>Phone or email — if you want a copy of your order (optional)</label>
-    <input id="g-contact" placeholder="you@example.com or 555-0123" autocomplete="email"/>
+    <input id="g-name" placeholder="First and last name" autocomplete="name"/>
   </div>
   <div class="fld">
     <label>Anything else? (optional)</label>
     <textarea id="g-note" rows="2" placeholder="Extra ice, no straw, allergies…"></textarea>
   </div>
 
-  <button class="go-btn" id="place-btn" onclick="placeOrder()">Send order to the bar</button>
-  <button class="ghost" onclick="showScreen('menu')">← Add something else</button>
+  <button class="go-btn" id="place-btn" onclick="placeOrder()">Place order</button>
+  <button class="ghost" onclick="showScreen('menu')">Add another item</button>
 </div>
 
 <!-- TICKET -->
 <div class="screen" id="s-ticket">
   <div id="ticket-body"></div>
-  <button class="ghost" onclick="startOver()">Order something else</button>
+  <button class="go-btn tk-more" onclick="startOver()">Place another order</button>
 </div>
 
 <div class="bar" id="bar">
@@ -277,8 +269,6 @@ async function boot() {
     $('h-sub').textContent = PASSHOLDER.name;
     const nameField = $('g-name');
     if (nameField && !nameField.value) nameField.value = PASSHOLDER.name;
-    const ph = $('g-contact');
-    if (ph && !ph.value && PASSHOLDER.phone) ph.value = PASSHOLDER.phone;
   }
 
   // Three ways to land on a chair, in order of confidence: the seat a staff
@@ -318,7 +308,7 @@ function useTypedChair() {
 function setSeat(s) {
   seat = typeof s === 'object' ? s : DATA.seats.find(x => String(x.id) === String(s));
   if (!seat) return;
-  $('chair-chip').textContent = '' + seat.label;
+  $('chair-chip').textContent = 'Chair ' + seat.label;
   renderCats(); renderItems();
   showScreen('menu');
 }
@@ -413,14 +403,14 @@ async function placeOrder() {
       body: JSON.stringify({
         poolId: POOL, seatId: seat.id, passCode: PASS || undefined,
         items: cart.map(li => ({menuId: li.menuId, qty: li.qty, note: li.note})),
-        guestName: $('g-name').value, contact: $('g-contact').value, note: $('g-note').value,
+        guestName: $('g-name').value, note: $('g-note').value,
       }),
     })).json();
   } catch (e) {
-    btn.disabled = false; btn.textContent = 'Send order to the bar';
+    btn.disabled = false; btn.textContent = 'Place order';
     return alert("Couldn't reach the bar. Check your connection and try again.");
   }
-  btn.disabled = false; btn.textContent = 'Send order to the bar';
+  btn.disabled = false; btn.textContent = 'Place order';
   if (!r.ok) return alert(r.error || 'That order didn\'t go through.');
   ticket = r.order;
   sessionStorage.setItem('mal_ticket', JSON.stringify({id: r.order.id, token: r.token}));
@@ -430,55 +420,36 @@ async function placeOrder() {
   startPolling(r.order.id, r.token);
 }
 
-const STEPS = [['new','Sent'],['preparing','Making it'],['ready','On the way'],['served','Delivered']];
+const STEPS = [
+  ['new',       'Received',   'Your order is in'],
+  ['preparing', 'Preparing',  'Your order is being prepared'],
+  ['ready',     'On the way', 'Your order is on the way'],
+  ['served',    'Delivered',  'Your order has been delivered'],
+];
 function renderTicket() {
-  const o = ticket, idx = STEPS.findIndex(s => s[0] === (o.kitchen || 'new'));
-  const done = o.kitchen === 'served';
+  const o = ticket, at = Math.max(0, STEPS.findIndex(s => s[0] === (o.kitchen || 'new')));
+  const off = o.status === 'void', count = o.items.reduce((n, li) => n + li.qty, 0);
+  const placed = new Date(String(o.created).replace(' ', 'T'));
+  const time = isNaN(placed) ? '' : placed.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
   $('ticket-body').innerHTML = `
-    <div class="tick">
-      
-      <h2>${done ? 'Enjoy!' : 'Order sent'}</h2>
-      <div class="sub">${done ? 'Delivered to' : 'Bringing it to'} <strong>chair ${esc(o.seatLabel)}</strong></div>
-      <div class="num">#${o.num}</div>
-      <div class="steps">
-        ${STEPS.map((s, i) => `<div class="step ${i <= idx ? 'on' : ''}"><div class="dot"></div><div class="t">${s[1]}</div></div>`).join('')}
-      </div>
-      <div class="rcpt">
-        ${o.items.map(li => `<div><span>${li.qty}× ${esc(li.name)}</span><span>${money(li.total)}</span></div>`).join('')}
-        <div style="color:var(--muted)"><span>Tax</span><span>${money(o.tax)}</span></div>
-        <div style="font-weight:800;font-size:.95rem"><span>Total</span><span>${money(o.total)}</span></div>
-      </div>
-      <div class="send-row">
-        <a href="${smsHref(o)}">Text me this</a>
-        <a href="${mailHref(o)}">Email it</a>
-      </div>
-    </div>`;
-}
-
-/* Receipts go out through the phone's own Messages / Mail app, so there's no
-   mail server to run and nothing of the guest's is stored to send it later. */
-function receiptText(o) {
-  const lines = o.items.map(li => `${li.qty} x ${li.name}  ${money(li.total)}`).join('\n');
-  return [
-    `${DATA.pool.name} — your order`,
-    `Order #${o.num} · chair ${o.seatLabel}`,
-    o.created,
-    '',
-    lines,
-    `Tax  ${money(o.tax)}`,
-    `Total  ${money(o.total)}`,
-  ].join('\n');
-}
-function smsHref(o) {
-  const to = ($('g-contact')?.value || '').trim();
-  const num = /^[\d\s()+-]{7,}$/.test(to) ? to.replace(/[^\d+]/g, '') : '';
-  // iOS wants &body=, Android wants ?body= — the separator below works on both.
-  return `sms:${num}${/iPhone|iPad|Mac/.test(navigator.userAgent) ? '&' : '?'}body=${encodeURIComponent(receiptText(o))}`;
-}
-function mailHref(o) {
-  const to = ($('g-contact')?.value || '').trim();
-  const addr = to.includes('@') ? to : '';
-  return `mailto:${addr}?subject=${encodeURIComponent(`Receipt — order #${o.num}`)}&body=${encodeURIComponent(receiptText(o))}`;
+    <div class="tk-head" role="status">
+      <h2>${off ? 'This order was cancelled' : STEPS[at][2]}</h2>
+      <p>${off ? 'Please speak with a member of staff if you have a question.'
+        : at === 3 ? 'Thank you for ordering.' : 'This page updates on its own. You can leave it open.'}</p>
+    </div>
+    <dl class="tk-facts">
+      <div><dt>Order</dt><dd>${o.num}</dd></div>
+      <div><dt>Chair</dt><dd>${esc(o.seatLabel)}</dd></div>
+      <div><dt>Placed</dt><dd>${time}</dd></div>
+    </dl>
+    ${off ? '' : `<ol class="tk-steps">${STEPS.map((s, i) =>
+      `<li class="${i < at || at === 3 ? 'past' : i === at ? 'now' : ''}"${i === at ? ' aria-current="step"' : ''}>${s[1]}</li>`).join('')}</ol>`}
+    <section class="tk-items">
+      <h3>${count} ${count === 1 ? 'item' : 'items'}</h3>
+      ${o.items.map(li => `<div><span><b>${li.qty}</b>${esc(li.name)}</span><span>${money(li.total)}</span></div>`).join('')}
+      ${o.tax ? `<div class="q"><span>Tax</span><span>${money(o.tax)}</span></div>` : ''}
+      <div class="t"><span>Total</span><span>${money(o.total)}</span></div>
+    </section>`;
 }
 
 /* Track the ticket so the guest can watch it move without asking anyone. */

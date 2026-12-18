@@ -13,45 +13,45 @@ body{
   font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;
   background:#0d1117;color:#e6edf6;min-height:100vh;
   display:flex;align-items:center;justify-content:center;padding:20px;
-  -webkit-font-smoothing:antialiased;letter-spacing:-.011em;
+  -webkit-font-smoothing:antialiased;
 }
 .card{
   background:linear-gradient(160deg,#0a4fa0,#023e8a 55%,#012b60);
   width:min(400px,94vw);border-radius:22px;padding:26px 22px 24px;
   box-shadow:0 18px 50px rgba(0,0,0,.55);text-align:center;
 }
-.pool{font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.16em;opacity:.75;}
-.name{font-size:1.75rem;font-weight:800;margin:8px 0 2px;letter-spacing:-.02em;line-height:1.1;}
-.kind{font-size:.8rem;opacity:.72;margin-bottom:20px;}
+.pool{font-size:.82rem;font-weight:600;opacity:.75;}
+.name{font-size:1.75rem;font-weight:600;margin:8px 0 2px;line-height:1.1;}
+.kind{font-size:.82rem;opacity:.72;margin-bottom:20px;}
 /* The QR sits on white no matter the theme — scanners need the contrast. */
 .qr{background:#fff;padding:15px;border-radius:16px;display:inline-block;line-height:0;}
-.hint{font-size:.8rem;opacity:.72;margin-top:16px;line-height:1.5;}
+.hint{font-size:.82rem;opacity:.72;margin-top:16px;line-height:1.5;}
 .today{
   background:rgba(255,255,255,.13);border-radius:13px;padding:12px 14px;margin-top:16px;
-  font-size:.86rem;font-weight:700;
+  font-size:.86rem;font-weight:600;
 }
-.today .lbl{font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.12em;opacity:.7;display:block;margin-bottom:3px;}
+.today .lbl{font-size:.82rem;font-weight:600;opacity:.7;display:block;margin-bottom:3px;}
 .order{
   display:block;width:100%;margin-top:16px;padding:15px;border-radius:12px;
-  background:rgba(255,255,255,.16);color:#fff;font-size:.95rem;font-weight:800;
+  background:rgba(255,255,255,.16);color:#fff;font-size:.95rem;font-weight:600;
   text-decoration:none;border:1px solid rgba(255,255,255,.3);
 }
 .order:active{background:rgba(255,255,255,.26);}
 .switch{display:block;width:100%;margin-top:10px;padding:11px;background:none;border:none;
-  color:rgba(255,255,255,.6);font-size:.78rem;font-weight:600;cursor:pointer;font-family:inherit;
+  color:rgba(255,255,255,.6);font-size:.82rem;font-weight:600;cursor:pointer;font-family:inherit;
   text-decoration:none;}
 .wallet{
   display:block;width:100%;margin-top:18px;padding:14px;border-radius:12px;
-  background:#000;color:#fff;font-size:.92rem;font-weight:700;text-decoration:none;
+  background:#000;color:#fff;font-size:.92rem;font-weight:600;text-decoration:none;
   border:1px solid rgba(255,255,255,.28);
 }
-.code{font-size:.7rem;opacity:.45;margin-top:14px;font-family:ui-monospace,Menlo,monospace;letter-spacing:.06em;}
+.code{font-size:.82rem;opacity:.45;margin-top:14px;font-family:ui-monospace,Menlo,monospace;}
 .err{background:#1c2333;border-radius:16px;padding:30px 22px;text-align:center;width:min(400px,94vw);}
 .err h1{font-size:1.1rem;margin-bottom:8px;}
 .err p{font-size:.88rem;color:#8b949e;line-height:1.55;}
 </style>
 <link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/>
-<style>body{background:var(--cream);color:var(--ink)}.card{background:var(--purple);color:#fff;box-shadow:none;border-top:0;position:relative;overflow:hidden;padding-top:44px}.card::before{content:'';position:absolute;inset:0 0 auto;height:21px;background:var(--stripe)}.pool,.today .lbl{text-transform:none;letter-spacing:0;font-size:.95rem;opacity:1}.kind,.hint{opacity:.95;font-size:.95rem}.err{background:#fff;color:var(--ink);border:1px solid var(--edge)}.err p{color:var(--quiet)}</style>
+<style>body{background:var(--cream);color:var(--ink)}.card{background:var(--purple);color:#fff;box-shadow:none;border-top:0;position:relative;overflow:hidden;padding-top:44px}.card::before{content:'';position:absolute;inset:0 0 auto;height:21px;background:var(--stripe)}.pool,.today .lbl{text-transform:none;letter-spacing:0;font-size:.95rem;opacity:1}.kind,.hint{opacity:.95;font-size:.95rem}.err{background:#fff;color:var(--ink);border:1px solid var(--edge)}.err p{color:var(--quiet)}.card{background:var(--purple-deep);border-radius:14px;padding-top:34px}.card::before{height:9px}</style>
 </head>
 <body>
 <div id="root"><div class="err"><h1>Loading…</h1></div></div>

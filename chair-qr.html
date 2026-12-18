@@ -9,7 +9,7 @@
   :root { --blue:#023e8a; --blue-light:#0284c7; --ink:#111827; --muted:#6b7280; }
   * { box-sizing:border-box; margin:0; padding:0; }
   body { font-family:'Helvetica Neue',Helvetica,Arial,sans-serif; background:#e5e7eb; padding:26px 20px 60px;
-    -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; letter-spacing:-.011em; color:var(--ink); }
+    -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;  color:var(--ink); }
 
   .screen-only { max-width:900px; margin:0 auto 26px; text-align:center; }
   .screen-only h1 { font-size:1.4rem; color:var(--blue); margin-bottom:6px; }
@@ -31,21 +31,21 @@
   .card { background:#fff; border-radius:12px; padding:20px 16px 16px; box-shadow:0 4px 16px rgba(0,0,0,.12);
     display:flex; flex-direction:column; align-items:center; text-align:center; page-break-inside:avoid;
     break-inside:avoid; border:2px solid transparent; }
-  .card .pool { font-size:.62rem; font-weight:700; color:#9ca3af; text-transform:uppercase;
-    letter-spacing:.12em; margin-bottom:2px; }
-  .card .chair { font-size:2.1rem; font-weight:800; color:var(--blue); line-height:1.05; }
-  .card .kicker { font-size:.78rem; color:#374151; margin:5px 0 13px; line-height:1.35; }
+  .card .pool { font-size:.82rem; font-weight:600; color:#9ca3af; 
+     margin-bottom:2px; }
+  .card .chair { font-size:2.1rem; font-weight:600; color:var(--blue); line-height:1.05; }
+  .card .kicker { font-size:.82rem; color:#374151; margin:5px 0 13px; line-height:1.35; }
   .qr { background:#fff; padding:9px; border:3px solid #e5e7eb; border-radius:9px; }
   .qr canvas, .qr img { display:block; }
-  .card .how { font-size:.66rem; color:var(--muted); margin-top:11px; line-height:1.45; }
-  .card .url { font-size:.55rem; font-family:ui-monospace,Menlo,monospace; color:#9ca3af;
+  .card .how { font-size:.82rem; color:var(--muted); margin-top:11px; line-height:1.45; }
+  .card .url { font-size:.82rem; font-family:ui-monospace,Menlo,monospace; color:#9ca3af;
     margin-top:7px; word-break:break-all; }
 
   .grid.sz-small .chair { font-size:1.5rem; }
-  .grid.sz-small .kicker { font-size:.68rem; margin-bottom:10px; }
+  .grid.sz-small .kicker { font-size:.82rem; margin-bottom:10px; }
   .grid.sz-large .chair { font-size:3rem; }
   .grid.sz-large .kicker { font-size:.95rem; }
-  .grid.sz-large .how { font-size:.8rem; }
+  .grid.sz-large .how { font-size:.82rem; }
 
   /* The gate/snack-bar poster: one code, guest types their own chair number */
   .card.house { border-color:var(--blue-light); background:#f0f9ff; }

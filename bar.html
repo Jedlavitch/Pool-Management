@@ -26,7 +26,7 @@ button{cursor:pointer}
 .step b{min-width:24px;text-align:center}
 .rnd{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:1.3rem;line-height:1}
 .rnd.add{background:var(--accent);border-color:var(--accent);color:#fff}
-.big{display:block;width:100%;padding:15px;border:0;border-radius:12px;background:var(--accent);color:#fff;font-weight:700;font-size:1.05rem}
+.big{display:block;width:100%;padding:15px;border:0;border-radius:12px;background:var(--accent);color:#fff;font-weight:600;font-size:1.05rem}
 .big:disabled{opacity:.5}
 .plain{display:block;width:100%;padding:13px;border:0;background:none;color:var(--mut);margin-top:6px}
 #bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
@@ -37,10 +37,10 @@ input[type=text],select,textarea{width:100%;padding:13px;border:1px solid var(--
 .opt input{width:20px;height:20px;margin-top:2px;flex:none}
 .note{padding:13px 15px;border-radius:10px;background:var(--soft);margin:12px 0}
 .tot{display:flex;justify-content:space-between;padding:4px 0}
-.tot.g{font-weight:700;font-size:1.15rem;border-top:1px solid var(--line);margin-top:6px;padding-top:9px}
+.tot.g{font-weight:600;font-size:1.15rem;border-top:1px solid var(--line);margin-top:6px;padding-top:9px}
 .err{color:#b91c1c;font-weight:600;min-height:1.4em;margin:10px 0}
 @media (prefers-color-scheme:dark){.err{color:#fca5a5}}
-.num{font-size:3rem;font-weight:800;line-height:1.1}
+.num{font-size:3rem;font-weight:600;line-height:1.1}
 .prog{display:flex;gap:6px;margin:18px 0}
 .prog div{flex:1;border-top:5px solid var(--line);padding-top:6px;font-size:.85rem;color:var(--mut)}
 .prog div.on{border-color:var(--ok);color:var(--ink);font-weight:600}
@@ -53,6 +53,10 @@ header{background:none;color:var(--ink);text-align:center;padding:26px 20px 6px}
 header p{opacity:1;color:var(--quiet);font-size:1rem}
 h2{font-size:1.3rem;color:var(--purple);margin-top:26px}.row b{font-size:1.06rem}.row small{font-size:.95rem}
 .opt input{accent-color:var(--purple)}.err{color:var(--red)!important}.num{color:var(--orange)}
+
+#mark{width:min(250px,66vw);margin-bottom:10px}#pab{width:min(180px,46vw)}header{padding:24px 20px 4px}
+h2{font-size:1.1rem;font-weight:600;color:var(--ink)}.row b{font-weight:500;font-size:1rem}.big{border-radius:9px;font-weight:600}.num{color:var(--ink);font-weight:600}
+.rnd{font-weight:400}.note{border-radius:9px}
 </style>
 </head>
 <body>
@@ -65,17 +69,17 @@ h2{font-size:1.3rem;color:var(--purple);margin-top:26px}.row b{font-size:1.06rem
     <div id="lines"></div>
     <div id="totals" style="margin-top:12px"></div>
     <label class="f" for="name">Your name</label>
-    <input type="text" id="name" autocomplete="given-name" maxlength="60" placeholder="We'll call this out"/>
+    <input type="text" id="name" autocomplete="given-name" maxlength="60" placeholder="First name"/>
     <div id="where-box">
-      <label class="f" for="where">Where should it go?</label>
+      <label class="f" for="where">Pickup or delivery</label>
       <select id="where"></select>
     </div>
-    <label class="f" for="note">Anything we should know? (optional)</label>
+    <label class="f" for="note">Special requests (optional)</label>
     <input type="text" id="note" maxlength="200" placeholder="Allergies, no ice…"/>
     <label class="opt" id="age-box" style="margin-top:16px" hidden><input type="checkbox" id="age"/>
       <span><b>I am 21 or older.</b> Have your ID ready. Staff will check it before handing over alcohol.</span></label>
     <p class="err" id="err" role="alert"></p>
-    <button class="big" id="send">Send order</button>
+    <button class="big" id="send">Place order</button>
     <button class="plain" id="back">Back to the menu</button>
   </section>
 
@@ -120,7 +124,7 @@ function stepper(m) {
 function drawMenu() {
   const open = D.pool.bar_open && D.pool.status !== 'closed';
   D.pool.bar_open = open;
-  $('sub').textContent = open ? 'Order here and we\'ll tell you when it\'s ready.' : 'The bar is closed right now.';
+  $('sub').textContent = open ? 'Order here and we\'ll let you know when it\'s ready.' : 'The bar is closed right now.';
   const cats = [...new Set(D.menu.map(m => m.category || 'Drinks'))];
   $('s-menu').innerHTML =
     (live ? '<button class="note" id="see" style="width:100%;border:0;text-align:left"><b>You have an order in progress.</b> Tap to see it.</button>' : '') +
@@ -169,9 +173,9 @@ $('send').onclick = async () => {
 };
 
 function drawTicket(o) {
-  const steps = [['new', 'Sent'], ['preparing', 'Being made'], ['ready', 'Ready'], ['served', 'Done']];
+  const steps = [['new', 'Sent'], ['preparing', 'Preparing'], ['ready', 'Ready'], ['served', 'Done']];
   const at = steps.findIndex(s => s[0] === o.kitchen), where = o.pickup ? 'the bar' : 'chair ' + esc(o.seatLabel);
-  const head = o.status === 'void' ? 'This order was cancelled' : ['We have your order', 'We\'re making it', o.pickup ? 'Ready. Come to the bar' : 'On its way to you', 'Enjoy!'][at];
+  const head = o.status === 'void' ? 'This order was cancelled' : ['Order received', 'Being prepared', o.pickup ? 'Ready for pickup' : 'On its way to you', 'Complete'][at];
   $('s-ticket').innerHTML = `<h2 style="font-size:1.5rem">${head}</h2>
     <p>Order for ${esc(o.guestName)}, ${o.pickup ? 'pick up at' : 'going to'} ${where}</p><div class="num">#${o.num}</div>
     ${o.status === 'void' ? '<p class="note">Ask at the bar if you didn\'t expect this.</p>' : `<div class="prog">${steps.map((s, i) => `<div class="${i <= at ? 'on' : ''}">${s[1]}</div>`).join('')}</div>`}
@@ -205,7 +209,7 @@ async function load() {
   const first = !D; D = r;
   for (const id of Object.keys(cart)) { const m = D.menu.find(x => String(x.id) === id); if (!m || m.soldOut) delete cart[id]; }
   if (first) {
-    $('where').innerHTML = '<option value="">I\'ll pick it up at the bar</option>' + D.seats.map(s => `<option value="${s.id}">Bring it to chair ${esc(s.label)}</option>`).join('');
+    $('where').innerHTML = '<option value="">Pick up at the bar</option>' + D.seats.map(s => `<option value="${s.id}">Deliver to chair ${esc(s.label)}</option>`).join('');
     $('where-box').hidden = !D.seats.length;
     const s = D.seats.find(x => String(x.id) === qs.get('seat')); if (s) $('where').value = s.id;
   }

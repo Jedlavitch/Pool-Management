@@ -4,28 +4,30 @@
    text or behind white text, so they appear only as stripes and highlights. */
 :root{
   --purple:#8e3b7b; --purple-deep:#6f2b60; --red:#c73246; --orange:#fe610b; --amber:#ffa001; --cream:#fff8ed;
-  --brand:var(--purple); --accent:var(--purple); --accent-soft:#f6e9f1;
-  --page:var(--cream); --ink:#33202e; --quiet:#6e5a69; --edge:#eadccb; --field:#c9b3a8;
+  --brand:var(--purple-deep); --accent:var(--purple-deep); --accent-soft:#f5ebf1;
+  --page:var(--cream); --ink:#2a2028; --quiet:#6a5f67; --edge:#e7e0da; --field:#cdc4be;
   --stripe:linear-gradient(var(--amber) 0 33.3%,var(--orange) 33.3% 66.6%,var(--red) 66.6%);
   --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
 }
 /* The pages were written with their own names for these; point them all here. */
 :root:not([data-theme="dark"]){
-  --bg:var(--page); --bg2:var(--page); --card:#fff; --card2:#fbf3e8; --soft:#f8eddd;
+  --bg:var(--page); --bg2:var(--page); --card:#fff; --card2:#f8f5f2; --soft:#f6f0e8;
   --text:var(--ink); --muted:var(--quiet); --mut:var(--quiet);
   --border:var(--edge); --line:var(--edge);
   --blue:var(--accent); --blue-dk:var(--purple-deep); --blue-dark:var(--purple-deep); --blue-lt:var(--accent-soft); --blue-light:var(--edge);
   --green:#23713f; --green-lt:#e2f2e6; --green-light:#e2f2e6; --ok:#23713f;
   --yellow:#8f5200; --yellow-lt:#fff0cf; --yellow-light:#fff0cf; --amb:#8f5200;
   --red-lt:#fbe6e8; --red-light:#fbe6e8;
-  --shadow:none; --shadow-md:0 8px 26px rgba(90,40,70,.14); --shadow-lg:0 8px 26px rgba(90,40,70,.14);
+  --shadow:none; --shadow-md:0 8px 24px rgba(42,32,40,.1); --shadow-lg:0 8px 24px rgba(42,32,40,.1);
 }
 :root[data-theme="dark"]{--blue:#d98cc6;--blue-dk:var(--purple-deep);--blue-lt:#3a2434}
 body{font-family:var(--font);letter-spacing:0}
 button,input,select,textarea{font-family:inherit}
 .logo{display:block;width:100%;height:auto}
 .stripe{height:9px;background:var(--stripe)}
-:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
 /* Boxes that used to hold a picture and now hold nothing */
 .em:empty,.icon:empty,.avatar:empty,.mi-em:empty,.e:empty,.clock-icon:empty,.res-icon:empty,.break-emoji:empty,
 .receipt-em:empty,.toast-bell:empty,.hn-bell:empty,.photo-icon:empty,.mark:empty{display:none!important}
+/* Working tools sit on a quieter ground; the cream belongs to customer pages. */
+.tool{--page:#faf8f6}

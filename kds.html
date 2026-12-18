@@ -28,7 +28,7 @@ header{
   background:var(--bar);border-bottom:1px solid var(--line);
   padding:10px 16px;display:flex;align-items:center;gap:16px;flex-shrink:0;
 }
-.brand{font-size:1.15rem;font-weight:800;letter-spacing:-.02em;white-space:nowrap;}
+.brand{font-size:1.15rem;font-weight:600;letter-spacing:-.02em;white-space:nowrap;}
 .brand span{color:var(--muted);font-weight:600;font-size:.8rem;margin-left:6px;}
 .counts{display:flex;gap:8px;margin-left:auto;}
 .count{
@@ -36,11 +36,11 @@ header{
   background:var(--card);border:1px solid var(--line);
 }
 .count b{font-size:1.05rem;font-variant-numeric:tabular-nums;}
-.count i{font-style:normal;font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);}
+.count i{font-style:normal;font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);}
 .count.n b{color:var(--new);} .count.c b{color:var(--cook);} .count.r b{color:var(--ready);}
 select,.icon-btn{
   background:var(--card);color:var(--text);border:1px solid var(--line);
-  border-radius:10px;padding:8px 11px;font-size:.85rem;font-weight:700;
+  border-radius:10px;padding:8px 11px;font-size:.85rem;font-weight:600;
   font-family:inherit;cursor:pointer;
 }
 .icon-btn:active{background:var(--card2);}
@@ -53,7 +53,7 @@ select,.icon-btn{
 .board{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);min-height:0;}
 .col{background:var(--bg);display:flex;flex-direction:column;min-height:0;}
 .col-hd{
-  padding:9px 14px;font-size:.72rem;font-weight:800;text-transform:uppercase;
+  padding:9px 14px;font-size:.72rem;font-weight:600;text-transform:uppercase;
   letter-spacing:.1em;display:flex;align-items:center;gap:8px;flex-shrink:0;
   border-bottom:2px solid var(--line);
 }
@@ -77,12 +77,12 @@ select,.icon-btn{
 .tk.late{border-color:var(--late);animation:latepulse 1.4s ease-in-out infinite;}
 @keyframes latepulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.55);}50%{box-shadow:0 0 0 7px rgba(239,68,68,0);}}
 .tk-hd{display:flex;align-items:center;gap:9px;padding:10px 12px;background:var(--card2);}
-.tk-num{font-size:1.25rem;font-weight:800;font-variant-numeric:tabular-nums;}
+.tk-num{font-size:1.25rem;font-weight:600;font-variant-numeric:tabular-nums;}
 .tk-where{flex:1;min-width:0;}
-.tk-table{font-size:.92rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tk-table{font-size:.92rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .tk-by{font-size:.7rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .tk-age{
-  font-size:1.05rem;font-weight:800;font-variant-numeric:tabular-nums;
+  font-size:1.05rem;font-weight:600;font-variant-numeric:tabular-nums;
   padding:3px 9px;border-radius:8px;background:rgba(255,255,255,.07);
 }
 .tk-age.warn{background:rgba(245,158,11,.2);color:var(--cook);}
@@ -90,26 +90,26 @@ select,.icon-btn{
 .tk-items{padding:9px 12px;display:flex;flex-direction:column;gap:7px;}
 .it{display:flex;gap:9px;align-items:baseline;font-size:1rem;line-height:1.25;}
 .it-q{
-  min-width:26px;text-align:center;font-weight:800;background:rgba(255,255,255,.09);
+  min-width:26px;text-align:center;font-weight:600;background:rgba(255,255,255,.09);
   border-radius:6px;padding:1px 5px;font-size:.85rem;flex-shrink:0;
 }
 .it-n{font-weight:600;flex:1;}
-.it-note{display:block;font-size:.79rem;color:var(--cook);font-weight:700;margin-top:2px;}
+.it-note{display:block;font-size:.79rem;color:var(--cook);font-weight:600;margin-top:2px;}
 /* Customisations the waiter tapped. Loud on purpose — getting these wrong
    means the plate comes back. */
 .it-mods{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;}
 .it-mods .mod{
   background:rgba(245,158,11,.18);color:#fcd34d;border:1px solid rgba(245,158,11,.5);
-  border-radius:5px;padding:1px 7px;font-size:.78rem;font-weight:800;letter-spacing:-.01em;
+  border-radius:5px;padding:1px 7px;font-size:.78rem;font-weight:600;letter-spacing:-.01em;
 }
 .tk-note{
-  margin:0 12px 10px;padding:7px 10px;border-radius:8px;font-size:.8rem;font-weight:700;
+  margin:0 12px 10px;padding:7px 10px;border-radius:8px;font-size:.8rem;font-weight:600;
   background:rgba(245,158,11,.14);color:#fcd34d;border-left:3px solid var(--cook);
 }
 .tk-actions{display:flex;gap:1px;background:var(--line);}
 .tk-actions button{
   flex:1;padding:13px 6px;border:none;font-family:inherit;font-size:.88rem;
-  font-weight:800;cursor:pointer;color:#04121f;background:var(--new);
+  font-weight:600;cursor:pointer;color:#04121f;background:var(--new);
   transition:filter .12s;
 }
 .tk-actions button:active{filter:brightness(.85);}
@@ -122,10 +122,10 @@ select,.icon-btn{
   background:var(--bar);border-top:1px solid var(--line);padding:7px 12px;
   display:flex;align-items:center;gap:9px;overflow-x:auto;flex-shrink:0;min-height:48px;
 }
-.recall-lbl{font-size:.65rem;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);white-space:nowrap;}
+.recall-lbl{font-size:.65rem;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);white-space:nowrap;}
 .rc{
   background:var(--card);border:1px solid var(--line);border-radius:9px;
-  padding:5px 11px;font-size:.78rem;font-weight:700;white-space:nowrap;cursor:pointer;color:var(--muted);
+  padding:5px 11px;font-size:.78rem;font-weight:600;white-space:nowrap;cursor:pointer;color:var(--muted);
 }
 .rc:active{background:var(--card2);}
 .rc b{color:var(--text);}
@@ -138,7 +138,7 @@ select,.icon-btn{
   display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:28px;
 }
 .gate.open{display:flex;}
-.gate h2{font-size:1.35rem;font-weight:800;}
+.gate h2{font-size:1.35rem;font-weight:600;}
 .gate p{color:var(--muted);font-size:.9rem;text-align:center;max-width:420px;}
 .gate select,.gate input{
   width:min(340px,90vw);padding:13px;font-size:1rem;border-radius:10px;
@@ -146,9 +146,9 @@ select,.icon-btn{
 }
 .gate button{
   width:min(340px,90vw);padding:14px;border:none;border-radius:10px;background:var(--ready);
-  color:#04121f;font-size:1rem;font-weight:800;cursor:pointer;font-family:inherit;
+  color:#04121f;font-size:1rem;font-weight:600;cursor:pointer;font-family:inherit;
 }
-.gate .err{color:var(--late);font-size:.85rem;font-weight:700;min-height:18px;}
+.gate .err{color:var(--late);font-size:.85rem;font-weight:600;min-height:18px;}
 
 @media (max-width:900px){
   .board{grid-template-columns:1fr;grid-template-rows:repeat(3,1fr);}
@@ -157,7 +157,7 @@ select,.icon-btn{
 </style>
 <link rel="icon" href="icon-180.png"/>
 <style>header{background:#8e3b7b;border-bottom:5px solid #ffa001;flex-wrap:wrap}header .brand span,header #clock{color:#fff}
-.b-min{width:auto!important;padding:0 14px!important;font-size:.9rem!important}</style>
+.b-min{width:auto!important;padding:0 14px!important;font-size:.9rem!important}header{background:var(--bar);border-bottom:1px solid var(--line);border-top:3px solid #ffa001}</style>
 </head>
 <body>
 
@@ -167,7 +167,7 @@ select,.icon-btn{
   color:#e6edf3;display:none;flex-direction:column;align-items:center;justify-content:center;
   text-align:center;padding:40px 28px;font-family:inherit">
   <div style="font-size:3.4rem;margin-bottom:6px"></div>
-  <h1 style="font-size:1.7rem;font-weight:800;margin-bottom:10px">This screen isn't paired yet</h1>
+  <h1 style="font-size:1.7rem;font-weight:600;margin-bottom:10px">This screen isn't paired yet</h1>
   <p style="font-size:1rem;color:#8b949e;max-width:520px;line-height:1.6">
     It can't read the ticket feed, so no orders will appear — including the ones guests
     send from their chairs.
@@ -178,7 +178,7 @@ select,.icon-btn{
     done once — the key is saved here afterwards.
   </p>
   <button onclick="location.reload()" style="margin-top:26px;padding:14px 30px;border:none;
-    border-radius:10px;background:#2563eb;color:#fff;font-size:1rem;font-weight:800;
+    border-radius:10px;background:#2563eb;color:#fff;font-size:1rem;font-weight:600;
     cursor:pointer;font-family:inherit">Try again</button>
 </div>
 
@@ -212,7 +212,7 @@ select,.icon-btn{
 </div>
 
 <div class="gate" id="gate">
-  <h2>Kitchen Display</h2>
+  <h2>Kitchen display</h2>
   <p>Sign this screen in once and it stays signed in for a week.</p>
   <select id="gate-who"></select>
   <input type="password" id="gate-pw" placeholder="Password" autocomplete="current-password"
