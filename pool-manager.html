@@ -1024,6 +1024,9 @@ td .btn-primary,td .btn-success{background:#fff;color:var(--ink);border-color:va
       <span><b>Let guests make their own pass</b><br/>
         <span style="color:var(--muted)">Adds a "Make a guest pass" option to My pool pass. Staff still scan every pass at the gate, and these are marked "Made by guest".</span></span>
     </label>
+    <label for="xp-visit" style="display:block;margin-top:16px;font-weight:600">How long a scan lasts</label>
+    <select id="xp-visit" onchange="saveVisitHours(this)" style="max-width:240px;margin-top:6px"><option value="1">1 hour</option><option value="2">2 hours</option><option value="3">3 hours</option><option value="4">4 hours</option><option value="5">5 hours</option><option value="6">6 hours</option><option value="8">8 hours</option><option value="10">10 hours</option><option value="12">12 hours</option><option value="0">Until the end of the day</option></select>
+    <p style="color:var(--muted);margin-top:6px">When the time is up, or a guest taps Leave, their page closes until staff scan them in again. Every visit ends with the day. Staff can pick a different time for one guest when they scan them.</p>
     <p id="xp-self-msg" role="status" style="color:var(--muted);margin-top:8px"></p>
   </div>
   <div class="card">
@@ -2835,10 +2838,11 @@ async function revokePass(id) {
 const xp = id => document.getElementById(id);
 // Coming back to this tab redraws it, which must not wipe half-typed text.
 let xpTyping = null;
-xp('page-experience').addEventListener('input', e => { if (!['xp-self', 'xp-file'].includes(e.target.id)) xpTyping = activePoolId; });
+xp('page-experience').addEventListener('input', e => { if (!['xp-self', 'xp-file', 'xp-visit'].includes(e.target.id)) xpTyping = activePoolId; });
 function renderExperience() {
   const pool = activePool() || {}, info = pool.experience || {};
   xp('xp-self').checked = !!pool.self_pass;
+  if (document.activeElement !== xp('xp-visit')) xp('xp-visit').value = pool.visit_hours ?? 4;
   const n = DB.push_count || 0;
   xp('gm-count').textContent = `${n || 'No'} phone${n === 1 ? ' has' : 's have'} alerts on.`;
   renderPhotos(); renderEvents();
@@ -2855,6 +2859,11 @@ async function saveSelfPass(box) {
   if (!r.ok) box.checked = !on;
   xp('xp-self-msg').textContent = r.ok ? (on ? 'On. Guests can make a pass now.' : 'Off. Passes already made keep working.') : (r.error || "That didn't save. Try again.");
   await refresh();
+}
+async function saveVisitHours(sel) {
+  const r = await api.post('/api/experience', { poolId: activePoolId, visitHours: Number(sel.value) }).catch(() => ({}));
+  xp('xp-self-msg').textContent = r.ok ? 'Saved. Guests here now follow the new time too.' : (r.error || "That didn't save. Try again.");
+  sel.blur(); await refresh();
 }
 function addNote(n) {
   const row = document.createElement('div');

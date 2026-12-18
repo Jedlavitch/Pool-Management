@@ -133,7 +133,27 @@ try:
     ok('saving information leaves the switch alone', call('/api/guest/welcome')[1]['selfPass'] is True)
     ok('nothing opens before the scan', exp()[0] == 403 and call('/api/pass/public?c=' + mine)[1]['checkedIn'] is False)
     scan(mine); s, r, _ = exp()
+    until = call('/api/pass/public?c=' + mine)[1]['until']; ok('for four hours', 14000 < until / 1000 - time.time() <= 14400 or datetime.now().hour >= 20, until)
     ok('the scan opens it', s == 200 and call('/api/pass/public?c=' + mine)[1]['checkedIn'] is True and [e['title'] for e in r['events']] == ['Sooner', 'Later'] and r['photos'][0]['caption'] == 'Deck' and r['info']['about'] == 'Hello' and len(r['info']['notes']) == 1, r)
+    look = lambda: call('/api/pass/public?c=' + mine)[1]; me = next(x['id'] for x in call('/api/data', cookie=boss)[1]['passes'] if x['code'] == mine)
+    stay = lambda h, c=guard: call('/api/scan/visit', {'passId': me, 'hours': h}, c)[0]
+    day_end = (datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)).timestamp() * 1000
+    ok('only staff choose how long', stay(0, None) == 401 and stay(99) == 400 and stay(True) == 400)
+    ok('all day ends with the day', stay(0) == 200 and look()['checkedIn'] and look()['until'] == int(day_end), look())
+    ok('leaving closes the page', call('/api/guest/leave', {'code': mine})[0] == 200 and look()['checkedIn'] is False and look()['ended'] == 'left' and exp()[0] == 403, look())
+    ok('leaving needs a real pass', call('/api/guest/leave', {'code': 'nope'})[0] == 404 and call('/api/guest/leave', {})[0] == 404)
+    scan(mine); ok('a new scan opens it again with the usual time', look()['checkedIn'] and look()['until'] <= (time.time() + 4 * 3600) * 1000, look())
+    vis = subprocess.run([sys.executable, '-c', '''import server
+from datetime import datetime, timedelta
+class D(datetime):
+    @classmethod
+    def now(cls, tz=None): return cls(2026, 7, 4, 15, 0)
+server.datetime = D
+go = lambda scan, **k: server.visit({'pools': [{'id': 1, 'visit_hours': 4}], 'reservations': []}, {'id': 9, 'poolId': 1, 'name': 'A B', 'lastScan': scan, **k})
+assert go('2026-07-04 11:01')[0] and go('2026-07-04 11:00')[::2] == (False, 'time')
+assert go('2026-07-04 08:00', visitHours=0)[0] and not go('2026-07-03 23:59', visitHours=0)[0]
+'''], cwd=ROOT, env={**os.environ, 'DATA_DIR': tempfile.mkdtemp()}, capture_output=True, text=True)
+    ok('time runs out, and yesterday never counts', vis.returncode == 0, vis.stderr[-400:])
     old = json.load(open(os.path.join(VOL, 'data.json'))); old.pop('events'); old.pop('gallery'); boss = call('/api/restore', {'data': old}, boss)[2] or boss
     r = exp()[1]; ok('an older backup keeps photos and events', len(r['photos']) == 1 and len(r['events']) == 2, r)
     call('/api/gallery/delete', {'id': pic['id']}, boss); ok('removed photo is gone', call('/gallery/' + pic['file'])[0] == 404)
@@ -156,6 +176,7 @@ try:
     n = notes(); ok('told once when the order is ready', [x['title'] for x in n] == ['Your order is on the way'] and 'Z1' in n[0]['text'], n)
     saved = json.load(open(os.path.join(VOL, 'data.json'))); now = datetime.now(); tmp = tempfile.mkdtemp()
     saved['events'] = [{'id': 1, 'poolId': pid, 'title': t, 'date': now.strftime('%Y-%m-%d'), 'start': s} for t, s in (('Soon', '12:20'), ('Much later', '18:00'), ('Over', '11:00'))]
+    for x in saved['pools']: x['visit_hours'] = 0
     for x in saved['passes']: x['lastScan'] = now.strftime('%Y-%m-%d 09:00')
     json.dump(saved, open(os.path.join(tmp, 'data.json'), 'w'))
     prog = '''import server, webpush, json, subprocess, os

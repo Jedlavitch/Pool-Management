@@ -235,7 +235,7 @@ PUBLIC_API = ('/api/roster', '/api/auth', '/api/logout', '/api/guest/signin',
               '/api/pass/public',
               # Making one's own pass, when a manager allows it, and what opens
               # once staff have scanned it.
-              '/api/guest/welcome', '/api/guest/pass', '/api/guest/experience',
+              '/api/guest/welcome', '/api/guest/pass', '/api/guest/experience', '/api/guest/leave',
               # Turning notifications on and off, and a phone asking what to show.
               '/api/guest/push', '/api/guest/push/off', '/api/guest/notices')
 
@@ -667,10 +667,32 @@ def pass_booking(data, rec, pool_id=None):
             or next((r for r in loose if name and name_words(r.get('guestName')) == name
                      and not (phone and phone_digits(r.get('phone')))), None))
 
-def checked_in_today(rec, booking):
-    """Has staff scanned this pass today, or seated its booking?"""
-    return (rec.get('lastScan') or '').startswith(datetime.now().strftime('%Y-%m-%d')) \
-        or bool(booking and booking.get('status') == 'active')
+VISIT_HOURS = 4          # how long one scan lasts, unless a manager picks otherwise
+VISIT_CHOICES = (0, 1, 2, 3, 4, 5, 6, 8, 10, 12)       # 0 is the rest of the day
+
+def visit(data, rec):
+    """(is this guest in, when that runs out or None, why it ended or ''). A
+    visit starts when staff scan the pass or seat its booking, and is over when
+    the guest leaves, the time is up, or the day ends."""
+    today, booking = datetime.now().strftime('%Y-%m-%d'), pass_booking(data, rec)
+    starts = [rec['lastScan']] if (rec.get('lastScan') or '').startswith(today) else []
+    if booking and booking.get('status') == 'active':
+        starts.append(f"{today} {booking.get('checkedInAt') or '00:00'}")
+    if not starts:
+        return False, None, ''
+    start = max(starts)
+    if (rec.get('leftAt') or '') >= start:
+        return False, None, 'left'
+    pool = next((x for x in data.get('pools', []) if x['id'] == rec.get('poolId')), None) or {}
+    hours = rec.get('visitHours')               # what staff picked at this scan
+    if hours is None:
+        hours = pool.get('visit_hours', VISIT_HOURS)
+    midnight = datetime.strptime(today, '%Y-%m-%d') + timedelta(days=1)
+    until = min(midnight, datetime.strptime(start, '%Y-%m-%d %H:%M') + timedelta(hours=hours or 24))
+    return (True, until, '') if datetime.now() < until else (False, None, 'time')
+
+def checked_in(data, rec):
+    return visit(data, rec)[0]
 
 def find_pass(data, phone, surname):
     """The live pass for a phone number and surname, or None. Whole words only:
@@ -733,7 +755,7 @@ def announce_events(now=None):
                 e['told'] = told = True
                 h, m = map(int, e['start'].split(':'))
                 at = f"{h % 12 or 12}:{m:02d} {'AM' if h < 12 else 'PM'}"
-                here = {x['id'] for x in d['passes'] if x.get('poolId') == e.get('poolId') and checked_in_today(x, pass_booking(d, x))}
+                here = {x['id'] for x in d['passes'] if x.get('poolId') == e.get('poolId') and checked_in(d, x)}
                 tell_guests(d, here, e['title'], f"Starts at {at}" + (f", {e['place']}" if e.get('place') else ''), f"event-{e['id']}")
         if told:
             save_data(d)
@@ -1302,6 +1324,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({'ok': False, 'error': 'This pass is not valid.'}, 404); return
             pool = next((x for x in d.get('pools', []) if x['id'] == rec.get('poolId')), None)
             res = pass_booking(d, rec)
+            here, until, ended = visit(d, rec)
             self.send_json({'ok': True, 'name': rec['name'], 'code': rec['code'],
                             'kind': rec.get('kind', 'member'), 'memberNo': rec.get('memberNo', ''),
                             'party': rec.get('party', 1), 'phone': rec.get('phone', ''),
@@ -1313,7 +1336,8 @@ class Handler(BaseHTTPRequestHandler):
                             'today': ({'seatId': res.get('seatId'), 'seatLabel': res.get('seatLabel', ''),
                                        'start': res.get('start', ''),
                                        'status': res.get('status')} if res else None),
-                            'checkedIn': checked_in_today(rec, res),
+                            'checkedIn': here, 'ended': ended,
+                            'until': int(until.timestamp() * 1000) if until else None,
                             'wallet': PKPASS_READY})
         elif p == '/api/guest/welcome':
             # Which pool, if any, lets guests make their own pass.
@@ -1326,7 +1350,7 @@ class Handler(BaseHTTPRequestHandler):
             rec = next((x for x in d.get('passes', []) if x.get('code') == code), None)
             if not rec or not rec.get('active', True):
                 self.send_json({'ok': False, 'error': 'This pass is not valid.'}, 404); return
-            if not checked_in_today(rec, pass_booking(d, rec)):
+            if not checked_in(d, rec):
                 self.send_json({'ok': False, 'error': 'Ask a member of staff to scan your pass first.'}, 403); return
             pid = rec.get('poolId')
             pool = next((x for x in d.get('pools', []) if x['id'] == pid), None) or {}
@@ -2373,12 +2397,20 @@ class Handler(BaseHTTPRequestHandler):
             if not title or not text:
                 self.send_json({'ok': False, 'error': 'Write a title and a message.'}, 400); return
             to = {x['id'] for x in data['passes'] if x.get('poolId') == body.get('poolId')
-                  and (body.get('to') == 'all' or checked_in_today(x, pass_booking(data, x)))}
+                  and (body.get('to') == 'all' or checked_in(data, x))}
             n = tell_guests(data, to, title, text, f'note-{ts()}')
             save_data(data)
             self.send_json({'ok': True, 'phones': n})
 
         # ── What guests see once they are in ───────────────────────────────
+        elif p == '/api/guest/leave':
+            rec = next((x for x in data.get('passes', []) if body.get('code') and x.get('code') == body['code']), None)
+            if not rec or not rec.get('active', True):
+                self.send_json({'ok': False, 'error': 'This pass is not valid.'}, 404); return
+            rec['leftAt'] = datetime.now().strftime('%Y-%m-%d %H:%M')
+            save_data(data)
+            self.send_json({'ok': True})
+
         elif p == '/api/experience':
             pool = next((x for x in data.get('pools', []) if x['id'] == body.get('poolId')), None)
             if not pool:
@@ -2387,6 +2419,8 @@ class Handler(BaseHTTPRequestHandler):
                 # One front door, so one pool at a time takes self-made passes.
                 for x in data['pools']:
                     x['self_pass'] = x is pool and body['selfPass'] is True
+            if type(body.get('visitHours')) is int and body['visitHours'] in VISIT_CHOICES:
+                pool['visit_hours'] = body['visitHours']
             if isinstance(body.get('info'), dict):
                 i = body['info']
                 notes = i.get('notes') if isinstance(i.get('notes'), list) else []
@@ -2559,6 +2593,8 @@ class Handler(BaseHTTPRequestHandler):
             if not rec.get('active', True):
                 self.send_json({'ok': False, 'error': f"{rec['name']}'s pass has been switched off."}, 403); return
             rec['lastScan'] = datetime.now().strftime('%Y-%m-%d %H:%M')
+            rec.pop('leftAt', None)
+            rec.pop('visitHours', None)
             # Today's booking for this pass, if any
             res = pass_booking(data, rec, pool_id)
             layout = next((l for l in data.get('layouts', []) if l.get('poolId') == pool_id), None)
@@ -2571,10 +2607,20 @@ class Handler(BaseHTTPRequestHandler):
             save_data(data)
             self.send_json({
                 'ok': True, 'pass': rec, 'reservation': res,
+                'visitHours': next((x.get('visit_hours', VISIT_HOURS) for x in data['pools'] if x['id'] == rec.get('poolId')), VISIT_HOURS),
                 'walkIn': res is None,
                 'freeSeats': free,
                 'hasSeats': any(s.get('type') in BOOKABLE_TYPES for s in ((layout or {}).get('seats') or [])),
             })
+
+        elif p == '/api/scan/visit':
+            # Staff saying how long this one guest is staying.
+            rec = next((x for x in data.get('passes', []) if x['id'] == body.get('passId')), None)
+            if not rec or type(body.get('hours')) is not int or body['hours'] not in VISIT_CHOICES:
+                self.send_json({'ok': False, 'error': 'Pick how long they are staying.'}, 400); return
+            rec['visitHours'] = body['hours']
+            save_data(data)
+            self.send_json({'ok': True})
 
         elif p == '/api/scan/seat':
             # Mark the chair. Either attaches to the booking they already had or

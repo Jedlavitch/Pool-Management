@@ -1777,6 +1777,9 @@ function renderScanned(res) {
         walk ? 'No reservation — walk-in' : (here ? 'Checked in · ' : 'Booked · ') + PD.esc(seated ? (r.seatLabel || 'chair set') : 'no chair yet')}</span>
       ${r && r.note ? `<div class="guest-sub" style="margin-top:8px">${PD.esc(r.note)}</div>` : ''}
     </div>
+    <label class="lbl" for="stay" style="display:block">How long are they staying?</label>
+    <select id="stay" onchange="setStay(this, ${p.id})" style="width:100%;min-height:48px;margin:6px 0 14px;padding:0 12px;font:inherit;border:1px solid var(--border);border-radius:9px;background:#fff">${
+      [1, 2, 3, 4, 5, 6, 8, 10, 12, 0].map(h => `<option value="${h}" ${h === res.visitHours ? 'selected' : ''}>${h ? h + (h === 1 ? ' hour' : ' hours') : 'All day, until the end of today'}</option>`).join('')}</select>
     ${here ? '' : seated
       ? `<button class="btn-next" style="width:100%;margin-bottom:12px" onclick="${pick(r.seatId, r.seatLabel)}">Check in to ${PD.esc(r.seatLabel || 'their chair')}</button>`
       : `<button class="btn-next" style="width:100%;margin-bottom:12px" onclick="${pick(null, '')}">Check in without a chair</button>`}
@@ -1786,6 +1789,11 @@ function renderScanned(res) {
           `<button class="seat-pick" onclick="${pick(s.id, s.label)}">${PD.esc(s.label || s.type)}</button>`).join('')}</div>`
       : `<p class="empty">${res.hasSeats ? 'Every chair is taken. Add them to the waitlist from the deck.' : 'No chairs are set up on the deck yet.'}</p>`}
     <button class="scan-again" onclick="startScan()">Scan the next guest</button>`;
+}
+
+async function setStay(sel, passId) {
+  const r = await post('/api/scan/visit', { passId, hours: Number(sel.value) });
+  if (!r.ok) alert(r.error || "That didn't save. Try again.");
 }
 
 async function markSeat(passId, seatId, seatLabel) {

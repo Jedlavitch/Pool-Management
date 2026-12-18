@@ -113,11 +113,15 @@ dialog .cta{width:100%;border:0;margin-top:14px}dialog a{display:inline-block;pa
   @keyframes arrive{from{opacity:.25;transform:translateY(26px)}}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+#leave{position:absolute;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:5;padding:0 14px}#leave[hidden]{display:none}
+#until{margin:14px 20px 0;color:var(--quiet);font-size:.97rem}
+#bye{border:0;border-radius:16px;padding:24px;max-width:min(360px,88vw);text-align:center;color:var(--ink)}#bye::backdrop{background:rgba(45,15,40,.55)}#bye h2{margin:0 0 8px}#bye p{margin:0 0 14px}#bye .cta{width:100%}#bye .goback{justify-content:center;width:100%;padding:0;margin-top:6px}#bye-err:empty{display:none}
 </style>
 <link rel="apple-touch-icon" href="/icon-180.png"/><script src="/install.js"></script>
 </head>
 <body>
 <a class="goback corner" href="/"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Home</a>
+<button class="goback" id="leave" hidden>Leave</button>
 <div id="gate"><div class="err"><h1>Loading your pass…</h1></div></div>
 
 <div id="inside" hidden>
@@ -132,6 +136,7 @@ dialog .cta{width:100%;border:0;margin-top:14px}dialog a{display:inline-block;pa
     </svg>
   </header>
   <div id="ticket"><button id="open-pass"><span id="mini"></span><span><b>My pass</b><span id="chair"></span></span></button></div>
+  <p id="until" role="status" hidden></p>
   <div id="alerts" hidden><p id="al-text" role="status"></p><button id="al-go"></button></div>
   <nav aria-label="On this page"><div id="tabs"></div></nav>
   <main>
@@ -141,6 +146,9 @@ dialog .cta{width:100%;border:0;margin-top:14px}dialog a{display:inline-block;pa
     <section id="info" hidden><h2>About Mar A Lavitch</h2><div id="facts"></div></section>
   </main>
 </div>
+
+<dialog id="bye" aria-labelledby="bye-h"><h2 id="bye-h">Leaving Mar A Lavitch?</h2><p>This page will close. To come back in, staff will need to scan your pass again.</p><p id="bye-err" role="alert"></p>
+  <button class="cta" id="bye-yes">Yes, I'm leaving</button><button class="goback" id="bye-no">Stay</button></dialog>
 
 <dialog id="dlg" aria-label="My pass"><div id="big"></div><div id="dlg-name" style="font-weight:600;font-size:1.15rem"></div><div class="code" id="dlg-code"></div>
   <button class="cta" id="dlg-x">Close</button><a href="/mypass?switch=1">Not you? Sign in again</a></dialog>
@@ -168,13 +176,15 @@ function problem(title, text, link) {
 
 /* ── Before the scan ─────────────────────────────────────────────────── */
 function drawGate() {
-  where = 'gate'; $('inside').hidden = true; $('gate').hidden = false;
+  where = 'gate'; $('leave').hidden = true; $('dlg').close(); $('bye').close();
+  seen('-');                                     // so the next scan gets its welcome again
+  $('inside').hidden = true; $('gate').hidden = false;
   const t = pass.today;
   $('gate').innerHTML = `<div class="card" id="card">
       <div>${esc(pass.poolName || 'Pool')}</div><h1>${esc(pass.name)}</h1>
       <div>${pass.kind === 'guest' ? 'Guest pass' : 'Member'}${pass.memberNo ? ' · No. ' + esc(pass.memberNo) : ''}${pass.party > 1 ? ' · party of ' + Number(pass.party) : ''}</div>
       <div class="qr"><div id="qr-a"></div><div class="in-color" id="qr-b"></div></div>
-      <div class="hint" id="hint" role="status">${t && t.seatLabel ? `Chair ${esc(t.seatLabel)} is booked for you${t.start ? ' from ' + esc(clock(t.start)) : ''}. ` : ''}Show this to staff at the gate. Once they scan it, this page opens up.</div>
+      <div class="hint" id="hint" role="status">${pass.ended === 'left' ? 'Thanks for coming. Show this to staff to come back in.' : pass.ended === 'time' ? 'Your visit time is up. Show this to staff to be scanned in again.' : ''}${pass.ended ? '' : `${t && t.seatLabel ? `Chair ${esc(t.seatLabel)} is booked for you${t.start ? ' from ' + esc(clock(t.start)) : ''}. ` : ''}Show this to staff at the gate. Once they scan it, this page opens up.`}</div>
       ${pass.wallet ? `<a class="cta" href="/pass/${encodeURIComponent(code)}.pkpass">Add to Apple Wallet</a>` : ''}
       <div class="code">${esc(pass.code)}</div>
       <a class="plain" href="/mypass?switch=1">Not you? Sign in again</a></div>`;
@@ -221,7 +231,7 @@ async function loadInside() {
   } catch (e) { /* patchy signal: the next refresh fills it in */ }
 }
 function showInside() {
-  where = 'inside'; $('gate').hidden = true; $('inside').hidden = false; window.scrollTo(0, 0);
+  where = 'inside'; $('gate').hidden = true; $('inside').hidden = false; $('leave').hidden = false; window.scrollTo(0, 0);
   const parts = pass.name.trim().split(/\s+/), family = /^the$/i.test(parts[0]);
   $('hi').textContent = family ? `You're in, ${pass.name.replace(/^the\s+/i, '')}` : `You're in, ${parts[0]}`;
   $('wave').setAttribute('d', 'M680 382' + 'q30-16 60 0t60 0'.repeat(9) + 'V460H680Z');
@@ -233,6 +243,8 @@ const last = {};                                 // what each part last showed, 
 const changed = (k, v) => { const s = JSON.stringify(v); if (last[k] === s) return false; last[k] = s; return true; };
 function drawInside() {
   const t = pass.today;
+  $('until').hidden = !pass.until;
+  if (pass.until) $('until').textContent = new Date(pass.until).getHours() + new Date(pass.until).getMinutes() === 0 ? "You're in until the end of today." : `You're in until ${new Date(pass.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. After that, staff scan you in again.`;
   $('chair').textContent = t && t.seatLabel ? `Chair ${t.seatLabel}` : 'Tap to show your QR code';
   if (!inside) return drawTabs();
   setUpAlerts();
@@ -391,8 +403,20 @@ async function look() {
     seen(dayKey()); await loadInside(); showInside();
   }
   // Quick while someone is standing at the gate, gentle once they are in.
-  timer = setTimeout(check, where === 'inside' ? 30000 : 2500);
+  const left = pass.until ? Math.max(1000, pass.until - Date.now() + 500) : Infinity;
+  timer = setTimeout(check, where === 'inside' ? Math.min(30000, left) : 2500);
 }
+$('leave').onclick = () => { $('bye-err').textContent = ''; $('bye').showModal(); };
+$('bye-no').onclick = () => $('bye').close();
+$('bye-yes').onclick = async () => {
+  $('bye-yes').disabled = true;
+  try {
+    const r = await (await fetch('/api/guest/leave', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })).json();
+    if (!r.ok) throw 0;
+    $('bye').close(); window.scrollTo(0, 0); await check();
+  } catch (e) { $('bye-err').textContent = "That didn't go through. Check your connection and try again."; }
+  $('bye-yes').disabled = false;
+};
 document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(timer); else if (where !== 'opening' && where !== 'error') check(); });
 if (code) check(); else problem('No pass code', 'Open the link the pool sent you, or sign in to find your pass.', true);
 </script>
