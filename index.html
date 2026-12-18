@@ -2,129 +2,106 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>Mar A Lavitch Pool Management</title>
-<meta name="description" content="Live demo — swim club operations: staffing, chemical compliance, deck map, and snack-bar POS."/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="theme-color" content="#ffa001"/>
+<title>Mar A Lavitch Pool and Bar</title>
+<meta name="description" content="Order from the bar, pull up your pool pass, or sign in as staff."/>
+<link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/><link rel="apple-touch-icon" href="icon-180.png"/>
 <style>
-  :root{
-    --bg:#f0f9ff; --bg2:#e0f2fe; --card:#fff; --text:#0f172a; --muted:#64748b;
-    --blue:#0284c7; --blue-dark:#023e8a; --border:#e2e8f0; --shadow:0 1px 3px rgba(15,23,42,.08);
-    --shadow-lg:0 18px 40px -12px rgba(2,62,138,.28);
-  }
-  @media (prefers-color-scheme:dark){
-    :root{
-      --bg:#0d1117; --bg2:#111827; --card:#161b22; --text:#e6edf3; --muted:#8b949e;
-      --blue:#38bdf8; --blue-dark:#7dd3fc; --border:#30363d; --shadow:0 1px 3px rgba(0,0,0,.4);
-      --shadow-lg:0 18px 40px -12px rgba(0,0,0,.6);
-    }
-  }
-  *{box-sizing:border-box;}
-  body{
-    margin:0; padding:clamp(24px,6vw,64px) 20px 56px;
-    background:linear-gradient(170deg,var(--bg) 0%,var(--bg2) 100%);
-    min-height:100vh; color:var(--text);
-    font:16px/1.6 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Helvetica,Arial,sans-serif;
-    -webkit-font-smoothing:antialiased;
-  }
-  .wrap{max-width:840px;margin:0 auto;}
-
-  header{text-align:center;margin-bottom:clamp(28px,5vw,44px);}
-  .mark{font-size:clamp(44px,10vw,64px);line-height:1;margin-bottom:10px;}
-  h1{font-size:clamp(1.7rem,5vw,2.5rem);margin:0 0 10px;font-weight:600;}
-  .tag{color:var(--muted);margin:0 auto;max-width:52ch;font-size:clamp(.95rem,2.4vw,1.05rem);}
-
-  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-bottom:32px;}
-  a.card{
-    display:block;background:var(--card);border:1px solid var(--border);border-radius:16px;
-    padding:24px 22px;text-decoration:none;color:inherit;box-shadow:var(--shadow);
-    transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;
-  }
-  a.card:hover,a.card:focus-visible{
-    transform:translateY(-3px);box-shadow:var(--shadow-lg);border-color:var(--blue);outline:none;
-  }
-  .card .icon{font-size:2rem;line-height:1;margin-bottom:12px;}
-  .card h2{margin:0 0 6px;font-size:1.15rem;font-weight:600;}
-  .card p{margin:0 0 14px;color:var(--muted);font-size:.9rem;line-height:1.55;}
-  .card .go{color:var(--blue);font-weight:600;font-size:.86rem;}
-  .card .go::after{content:" →";}
-
-  .note{
-    background:var(--card);border:1px solid var(--border);border-left:3px solid var(--blue);
-    border-radius:12px;padding:16px 18px;font-size:.88rem;color:var(--muted);
-    box-shadow:var(--shadow);margin-bottom:28px;
-  }
-  .note b{color:var(--text);}
-
-  h3{font-size:.82rem;color:var(--muted);
-     margin:0 0 12px;font-weight:600;}
-  ul.feat{list-style:none;padding:0;margin:0 0 32px;display:grid;
-          grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 22px;}
-  ul.feat li{font-size:.89rem;color:var(--muted);padding-left:22px;position:relative;line-height:1.5;}
-  ul.feat li::before{content:"";position:absolute;left:0;color:var(--blue);font-weight:600;}
-  ul.feat b{color:var(--text);font-weight:600;}
-
-  footer{text-align:center;color:var(--muted);font-size:.85rem;padding-top:26px;border-top:1px solid var(--border);}
-  footer a{color:var(--blue);font-weight:600;text-decoration:none;}
-  footer a:hover{text-decoration:underline;}
-</style>
-<link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/>
-<style>.card h2{color:var(--purple);font-size:1.3rem}.card p{font-size:1rem}.card .go{font-size:1rem}a.card:hover{transform:none}
-body{background:var(--cream)}.card h2{color:var(--ink);font-size:1.1rem}.card{border-radius:10px;box-shadow:none!important}
+*{box-sizing:border-box;margin:0}
+body{background:var(--cream);color:var(--ink);font-size:16px;line-height:1.45;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;-webkit-text-size-adjust:100%}
+.stripe{flex:none;height:calc(12px + env(safe-area-inset-top))}
+.page{width:100%;max-width:920px;margin:auto;padding:28px 20px calc(32px + env(safe-area-inset-bottom))}
+header{text-align:center;margin-bottom:26px}
+h1{margin:0 auto 14px;width:min(400px,80vw)}
+#pab{width:min(230px,48vw);margin:0 auto}
+#status{margin-top:16px;min-height:1.45em;font-weight:500}
+main{display:grid;gap:20px}
+h2{font-size:1.1rem;font-weight:600;margin:0 0 10px}
+.ways{list-style:none;padding:0;background:#fff;border:1px solid var(--edge);border-radius:10px;overflow:hidden}
+.ways li+li{border-top:1px solid var(--edge)}
+.ways a{display:flex;align-items:center;gap:14px;min-height:68px;padding:12px 18px;color:inherit;text-decoration:none}
+.ways a::after{content:"";flex:none;width:8px;height:8px;margin-left:auto;border:solid var(--purple-deep);border-width:2px 2px 0 0;transform:rotate(45deg)}
+.ways a:hover{background:var(--accent-soft)}
+.ways a:focus-visible{outline-offset:-3px}
+.ways b{display:block;font-weight:600}
+.ways span span{display:block;color:var(--quiet);font-size:.94rem}
+.ways .first a{background:var(--purple-deep);color:#fff}
+.ways .first a:hover{background:#5c234f}
+.ways .first span span{color:#f5ebf1}
+.ways .first a::after{border-color:#fff}
+.ways .first a:focus-visible{outline-color:#fff}
+@media(min-width:760px){main{grid-template-columns:1fr 1fr;gap:28px;align-items:start}header{margin-bottom:38px}}
 </style>
 </head>
 <body>
-<div class="wrap">
-
+<div class="stripe"></div>
+<div class="page">
   <header>
-    <img class="logo" src="logo.png" alt="Mar A Lavitch" style="width:min(400px,84vw);margin:0 auto 22px"/>
-    <img class="logo" src="pool-and-bar.png" alt="Pool and Bar" style="width:min(300px,64vw);margin:0 auto 18px"/>
-    <p class="tag">Where would you like to go?</p>
+    <h1><img class="logo" src="logo.png" width="900" height="310" alt="Mar A Lavitch"/></h1>
+    <img class="logo" id="pab" src="pool-and-bar.png" alt="Pool and Bar"/>
+    <p id="status" role="status"></p>
   </header>
 
-  <div class="cards">
-    <a class="card" id="card-bar" href="bar.html">
-      <div class="icon"></div>
-      <h2>Order from the bar</h2>
-      <p>For guests. See what's available, order from your phone, and get told when
-         it's ready. No app and no account.</p>
-      <span class="go">See the bar menu</span>
-    </a>
+  <main>
+    <section id="guests" aria-labelledby="h-guests">
+      <h2 id="h-guests">Guests</h2>
+      <ul class="ways">
+        <li class="first"><a href="/bar"><span><b>Order from the bar</b><span>See the menu and order ahead</span></span></a></li>
+        <li><a href="/order"><span><b>Order to your chair</b><span>Food and drinks, brought to you</span></span></a></li>
+        <li><a href="/mypass"><span><b>My pool pass</b><span>Show it at the gate to check in</span></span></a></li>
+      </ul>
+    </section>
 
-    <a class="card" id="card-mgmt" href="pool-manager.html">
-      <div class="icon"></div>
-      <h2>Managers</h2>
-      <p>Schedule shifts, watch the chemical log, see who's on site, run reports and
-         arrange the deck. Built for a desktop in the office.</p>
-      <span class="go">Open management</span>
-    </a>
-
-    <a class="card" id="card-staff" href="worker.html">
-      <div class="icon"></div>
-      <h2>Staff</h2>
-      <p>What the lifeguards carry: clock in, log a reading, take breaks, seat guests and
-         ring up orders. Phone-first, installable, works offline.</p>
-      <span class="go">Open staff app</span>
-    </a>
-
-  </div>
-
-  <script src="app-url.js"></script>
-  <script>
-    // Both apps run right here in the browser. If the club's own server has an
-    // address set, send people there instead so they get the shared live data.
-    (function () {
-      var base = (window.APP_URL || '').replace(/\/+$/, '');
-      if (!base) return;
-      document.getElementById('card-mgmt').href = base + '/maralavitchmanagement';
-      document.getElementById('card-staff').href = base + '/maralavitchstaff';
-      document.getElementById('card-bar').href = base + '/bar';
-    })();
-  </script>
-
-  <footer>
-    <a href="https://github.com/Jedlavitch/Pool-Management">Source on GitHub</a>
-  </footer>
-
+    <section id="staff" aria-labelledby="h-staff">
+      <h2 id="h-staff">Staff</h2>
+      <ul class="ways">
+        <li class="first"><a href="/maralavitchstaff"><span><b>Staff app</b><span>Clock in, see your shifts, log chemicals</span></span></a></li>
+        <li><a href="/maralavitchmanagement"><span><b>Management</b><span>Schedule, staff, reports and the deck</span></span></a></li>
+        <li><a href="/bar-stock"><span><b>Bar and stock</b><span>Counts, drinks and the bar menu</span></span></a></li>
+      </ul>
+    </section>
+  </main>
 </div>
+
+<script src="app-url.js"></script>
+<script>
+'use strict';
+(function () {
+  // Managers' old bookmarks (/#reports and so on) opened the dashboard here.
+  if (location.hash.length > 1) return location.replace('/maralavitchmanagement' + location.hash);
+
+  // The GitHub Pages copy has no server behind it, so its links go to the real site.
+  const copy = location.protocol === 'file:' || /\.github\.io$/i.test(location.hostname);
+  if (copy) {
+    const base = (window.APP_URL || '').replace(/\/+$/, '');
+    document.querySelectorAll('.ways a').forEach(a => { a.href = base + a.getAttribute('href'); });
+    return;
+  }
+
+  // A phone that staff are signed in on gets the staff links first.
+  try {
+    if (localStorage.getItem('pm_worker_id')) document.querySelector('main').prepend(document.getElementById('staff'));
+  } catch (e) {}
+
+  // Say nothing about opening unless the club's own answer is clear. A club with
+  // several pools has no single answer, so the line stays blank there.
+  const line = document.getElementById('status');
+  async function refresh() {
+    try {
+      const r = await fetch('/api/guest/menu?station=bar', { cache: 'no-store' });
+      const d = r.ok ? await r.json() : null;
+      const pool = d && d.ok && d.pool;
+      if (!pool || !['open', 'limited', 'closed'].includes(pool.status)) { line.textContent = ''; return; }
+      line.textContent = pool.status === 'closed' ? 'The pool and bar are closed right now.'
+        : pool.status === 'limited' ? 'The pool is open with limits today. The bar is ' + (pool.bar_open ? 'open.' : 'closed right now.')
+        : pool.bar_open ? 'The pool and bar are open.' : 'The pool is open. The bar is closed right now.';
+    } catch (e) { line.textContent = ''; }
+  }
+  refresh();
+  setInterval(() => { if (!document.hidden) refresh(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+})();
+</script>
 </body>
 </html>

@@ -41,6 +41,8 @@ try:
     ok('first manager is signed in', s == 200 and boss and 'password' not in r['employee'], r); boss_id = r['employee']['id']
     for f in ('data.json', '.secret', 'server.py', 'backups/x.json', '.git/config', 'README.md', '../data.json', 'photos/../data.json'):
         ok(f'private file refused: {f}', call('/' + f, cookie=boss)[0] == 404)
+    ok('front page is the home screen, not management', b'id="guests"' in call('/')[1])
+    ok('management has its own address', b'page-title' in call('/maralavitchmanagement')[1])
     for f in ('', 'bar', 'bar-stock', 'order', 'maralavitchstaff', 'kds', 'pos-shared.js', 'jsQR.js', 'standalone.js', 'sw.js', 'manifest.json'):
         ok(f'page served: /{f}', call('/' + f)[0] == 200)
     req = urllib.request.Request(f'http://127.0.0.1:{PORT}/api/ip', headers={'Host': 'club.example.com', 'Cookie': boss})

@@ -14,7 +14,8 @@ Then open **http://localhost:8765**.
 
 | App | URL | Who it's for |
 |---|---|---|
-| **Management** | `/` or `/maralavitchmanagement` | Managers — staffing, compliance, reporting |
+| **Home** | `/` | Everybody: links for guests and for staff, and whether the pool and bar are open |
+| **Management** | `/maralavitchmanagement` | Managers — staffing, compliance, reporting |
 | **Mar A Lavitch Staff** | `/maralavitchstaff` | Lifeguards on their phones (installable PWA) |
 | **Bar** | `/bar-stock` | Managers, bartenders, cashiers: stock, drinks, what moved and why |
 | **Bar orders screen** | `/kds?station=bar` | The tablet behind the bar |
@@ -63,7 +64,8 @@ resolves its own LAN IP and `.local` hostname so you don't have to look either o
 | `pos-shared.js` | Deck-map renderer + money/seat helpers shared by both apps |
 | `sw.js`, `manifest.json` | Service worker and manifest that make the staff app installable |
 | `data.json` | All state. Gitignored — it's live data, not source |
-| `index.html`, `app-url.js` | Front-door page for GitHub Pages; points at wherever the server runs |
+| `index.html` | The home screen at `/`. The GitHub Pages copy links to the real site |
+| `app-url.js` | The address of the real site |
 
 Seat coordinates live in a fixed 1000×700 design space and render as percentages, so one
 saved layout scales to any screen without re-saving. Money is stored in whole cents
@@ -94,7 +96,7 @@ refusing blank passwords and marks the session cookie `Secure`.
    python3 -c "import secrets; print(secrets.token_urlsafe(32))"
    ```
 4. Settings → Networking → **Generate Domain**.
-5. Open the domain, sign in as **Administrator** with your `ADMIN_PASSWORD`, then add your
+5. Open the domain, choose **Management**, sign in as **Administrator** with your `ADMIN_PASSWORD`, then add your
    pool and staff and give each person a password.
 
 A fresh deploy starts empty — `data.json` is gitignored and never leaves your own server, so

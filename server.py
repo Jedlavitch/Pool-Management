@@ -1133,7 +1133,10 @@ class Handler(BaseHTTPRequestHandler):
                 'menu': [m for m in d['menu'] if m.get('poolId') == pid],
                 'log': [x for x in d['inventory_log'] if x.get('poolId') == pid][:150],
             })
-        elif p in ('/', '/index.html', '/pool-manager.html', '/maralavitchmanagement'):
+        elif p in ('/', '/index.html'):
+            # The front page everybody lands on, guests and staff alike.
+            serve_file(self, 'index.html')
+        elif p in ('/pool-manager.html', '/maralavitchmanagement'):
             serve_file(self, 'pool-manager.html')
         elif p in ('/quicklog', '/quicklog.html'):
             # Redirect to merged staff portal
