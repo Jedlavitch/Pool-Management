@@ -53,11 +53,13 @@
     .sheet.large { margin:0; border:none; border-radius:0; min-height:100vh; justify-content:center; }
   }
 </style>
+<link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/>
+<style>h1,.chair{color:var(--purple)!important}.btn{background:var(--purple)}</style>
 </head>
 <body>
 
 <div class="screen-only">
-  <h1>🖨️ Print QR Codes</h1>
+  <h1>Print QR Codes</h1>
   <p>Print these and post them at the pool, chemical station, or guard room.</p>
   <button class="btn" onclick="window.print()">Print / Save as PDF</button>
 </div>
@@ -83,7 +85,7 @@ async function buildSheets() {
       size: 220,
       url: staffUrl,
       large: true,
-      title: 'Mar-A-Lavitch Staff',
+      title: 'Mar A Lavitch Staff',
       subtitle: 'Schedule · Clock In/Out · Chemical Log',
       steps: [
         'Open your phone camera',
@@ -97,7 +99,7 @@ async function buildSheets() {
       size: 160,
       url: staffUrl,
       large: false,
-      title: 'Mar-A-Lavitch Staff',
+      title: 'Mar A Lavitch Staff',
       subtitle: 'Schedule, clock in/out & chemicals',
       steps: [
         'Open camera, scan code',
@@ -127,7 +129,7 @@ async function buildSheets() {
     const div = document.createElement('div');
     div.className = 'sheet' + (s.large ? ' large' : '');
     div.innerHTML = `
-      <div class="pool-name">🏊 Pool Manager</div>
+      <div class="pool-name">Pool Manager</div>
       <h2>${s.title}</h2>
       <p class="subtitle">${s.subtitle}</p>
       <div class="qr-wrap" id="${s.id}"></div>
@@ -136,7 +138,7 @@ async function buildSheets() {
       </ol>
       <hr class="divider"/>
       <div class="url-box">${s.url}</div>
-      <p class="warning">📶 Phone must be on the same WiFi network</p>
+      <p class="warning">Phone must be on the same WiFi network</p>
     `;
     grid.appendChild(div);
 

@@ -50,6 +50,8 @@ body{
 .err h1{font-size:1.1rem;margin-bottom:8px;}
 .err p{font-size:.88rem;color:#8b949e;line-height:1.55;}
 </style>
+<link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/>
+<style>body{background:var(--cream);color:var(--ink)}.card{background:var(--purple);color:#fff;box-shadow:none;border-top:0;position:relative;overflow:hidden;padding-top:44px}.card::before{content:'';position:absolute;inset:0 0 auto;height:21px;background:var(--stripe)}.pool,.today .lbl{text-transform:none;letter-spacing:0;font-size:.95rem;opacity:1}.kind,.hint{opacity:.95;font-size:.95rem}.err{background:#fff;color:var(--ink);border:1px solid var(--edge)}.err p{color:var(--quiet)}</style>
 </head>
 <body>
 <div id="root"><div class="err"><h1>Loading…</h1></div></div>
@@ -89,7 +91,7 @@ async function draw() {
         d.today.seatLabel ? 'Chair ' + esc(d.today.seatLabel) : 'No chair marked yet'}${
         d.today.start ? ' · from ' + esc(d.today.start) : ''}</div>` : ''}
       <div class="hint">Show this to a staff member at the pool. They scan it to check you in and mark your chair.</div>
-      ${d.poolId ? `<a class="order" href="/order?pool=${encodeURIComponent(d.poolId)}&c=${encodeURIComponent(code)}">🍔 Order food &amp; drinks${
+      ${d.poolId ? `<a class="order" href="/order?pool=${encodeURIComponent(d.poolId)}&c=${encodeURIComponent(code)}">Order food &amp; drinks${
         d.today && d.today.seatLabel ? ' to chair ' + esc(d.today.seatLabel) : ''}</a>` : ''}
       ${d.wallet ? `<a class="wallet" href="/pass/${encodeURIComponent(code)}.pkpass"> Add to Apple Wallet</a>` : ''}
       <div class="code">${esc(d.code)}</div>

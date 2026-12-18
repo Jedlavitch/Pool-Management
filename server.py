@@ -522,7 +522,7 @@ def move_stock(data, item, delta, reason, by, note=''):
                 data.setdefault('notifications', []).insert(0, {
                     'id': int(now.timestamp() * 1000) + len(data['notifications']) + 1,
                     'empId': str(e['id']), 'poolId': item.get('poolId'),
-                    'title': f"📦 {item.get('name', 'Stock')} is low",
+                    'title': f"{item.get('name', 'Stock')} is low",
                     'message': f"{item['qty']:g} {item.get('unit', '')} left.", 'read': False,
                     'ts': now.strftime('%Y-%m-%d %H:%M')})
 
@@ -651,6 +651,11 @@ def migrate(data):
         pools = data['pools']
         changed = True
     default_pid = pools[0]['id']
+    # Alerts written by older versions start with a picture; show just the words.
+    for n in data.get('notifications', []):
+        plain = re.sub('^[^\\w"\'(]+', '', n.get('title') or '')
+        if plain and plain != n.get('title'):
+            n['title'] = plain; changed = True
     layouts = data.setdefault('layouts', [])
     for pool in pools:
         if 'status' not in pool:
@@ -691,7 +696,7 @@ def restore_problem(d):
     """Why this file can't replace the club, or '' if it can."""
     if not isinstance(d, dict) or not isinstance(d.get('employees'), list) \
        or not isinstance(d.get('pools'), list):
-        return 'That is not a Mar-A-Lavitch backup file.'
+        return 'That is not a Mar A Lavitch backup file.'
     for k, v in default_data().items():
         if k in d and type(d[k]) is not type(v):
             return f'That backup is damaged ("{k}" is not readable).'
@@ -732,6 +737,7 @@ def guess_mime(path):
 # the app folder", which on a host without a volume included data.json, the
 # backups and the key that signs sessions. Pages have their own routes.
 STATIC_FILES = frozenset((
+    'theme.css', 'logo.png', 'logo-line.png', 'pool-and-bar.png', 'icon-180.png', 'icon-512.png',
     'app-url.js', 'jsQR.js', 'pos-shared.js', 'standalone.js', 'starter-data.js',
 ))
 
@@ -1529,7 +1535,7 @@ class Handler(BaseHTTPRequestHandler):
                     'id': ts() + 1,
                     'empId': emp_id,
                     'poolId': body.get('poolId'),
-                    'title': '📅 New Shift Added',
+                    'title': 'New Shift Added',
                     'message': f"You've been scheduled: {date_lbl}, {_fmt(shift_start)} – {_fmt(shift_end)} ({shift_role})",
                     'read': False,
                     'ts': datetime.now().strftime('%Y-%m-%d %H:%M')
@@ -1564,7 +1570,7 @@ class Handler(BaseHTTPRequestHandler):
                     data.setdefault('notifications', []).insert(0, {
                         'id': base + len(created) + 1,
                         'empId': emp_id, 'poolId': created[0].get('poolId'),
-                        'title': '📅 New Shifts Scheduled',
+                        'title': 'New Shifts Scheduled',
                         'message': f"You've been scheduled for {n} shift{'s' if n != 1 else ''} ({span}).",
                         'read': False, 'ts': datetime.now().strftime('%Y-%m-%d %H:%M'),
                     })
@@ -1695,10 +1701,10 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception:
                         date_lbl = req_date
                     if new_status == 'approved':
-                        title = '✅ Shift Request Approved' if req_type == 'shift' else '✅ Day Off Approved'
+                        title = 'Shift Request Approved' if req_type == 'shift' else 'Day Off Approved'
                         msg   = f"Your shift request for {date_lbl} has been approved." if req_type == 'shift' else f"Your day off request for {date_lbl} was approved."
                     else:
-                        title = '❌ Shift Request Denied' if req_type == 'shift' else '❌ Day Off Denied'
+                        title = 'Shift Request Denied' if req_type == 'shift' else 'Day Off Denied'
                         msg   = f"Your shift request for {date_lbl} was not approved." if req_type == 'shift' else f"Your day off request for {date_lbl} was not approved."
                     notif = {
                         'id': int(datetime.now().timestamp() * 1000) + 2,
@@ -1732,7 +1738,7 @@ class Handler(BaseHTTPRequestHandler):
             # Management → staff. target = 'all' (everyone staffed at the pool) or an employee id
             pool_id = body.get('poolId')
             target = str(body.get('target', 'all'))
-            title = (body.get('title') or '📢 Message from Management').strip()
+            title = (body.get('title') or 'Message from Management').strip()
             message = (body.get('message') or '').strip()
             if not message:
                 self.send_json({'ok': False, 'error': 'Message is empty'}, 400)
@@ -1799,7 +1805,7 @@ class Handler(BaseHTTPRequestHandler):
                     msg = f"You have a {dur}-minute break" + (f" at {_fmt(when)}" if when else "") + " today."
                     data.setdefault('notifications', []).insert(0, {
                         'id': ts() + 1, 'empId': emp_id, 'poolId': body.get('poolId'),
-                        'title': '☕ Break Scheduled', 'message': msg, 'read': False,
+                        'title': 'Break Scheduled', 'message': msg, 'read': False,
                         'ts': datetime.now().strftime('%Y-%m-%d %H:%M'),
                     })
                 save_data(data)
@@ -2454,8 +2460,8 @@ class Handler(BaseHTTPRequestHandler):
                     data.setdefault('notifications', []).insert(0, {
                         'id': ts() + len(data.get('notifications', [])) + 1,
                         'empId': str(e['id']), 'poolId': pool_id,
-                        'title': (f"🍸 {order['guestName']} ordered at the bar" if pickup
-                                  else f"📱 Chair {order['seatLabel']} ordered"),
+                        'title': (f"{order['guestName']} ordered at the bar" if pickup
+                                  else f"Chair {order['seatLabel']} ordered"),
                         'message': ', '.join(f"{li['qty']}× {li['name']}" for li in lines) + f" · {money_str(order['total'])}",
                         'read': False, 'ts': datetime.now().strftime('%Y-%m-%d %H:%M'),
                     })
@@ -2550,7 +2556,7 @@ class Handler(BaseHTTPRequestHandler):
                 where = order.get('seatLabel') or order.get('guestName') or 'the deck'
                 data.setdefault('notifications', []).insert(0, {
                     'id': ts() + 1, 'empId': str(order['empId']), 'poolId': order.get('poolId'),
-                    'title': f"🍔 Order #{order.get('num')} is ready",
+                    'title': f"Order #{order.get('num')} is ready",
                     'message': f"Pick up for {where} — {sum(i['qty'] for i in order.get('items', []))} item(s) on the pass.",
                     'read': False, 'ts': datetime.now().strftime('%Y-%m-%d %H:%M'),
                 })

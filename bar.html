@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
-<meta name="theme-color" content="#0b3b4a"/>
+<meta name="theme-color" content="#fff8ed"/>
 <title>Order from the bar</title>
 <style>
 :root{--bg:#f4f7f6;--card:#fff;--ink:#12292f;--mut:#566b70;--line:#d7e0df;--brand:#0b3b4a;--accent:#c2410c;--ok:#15803d;--soft:#e6efee}
@@ -46,9 +46,17 @@ input[type=text],select,textarea{width:100%;padding:13px;border:1px solid var(--
 .prog div.on{border-color:var(--ok);color:var(--ink);font-weight:600}
 [hidden]{display:none!important}
 </style>
+<link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/>
+<style>
+header{background:none;color:var(--ink);text-align:center;padding:26px 20px 6px}
+#mark{width:min(330px,80vw);margin:0 auto 14px}#pab{width:min(250px,60vw);margin:0 auto 12px}
+header p{opacity:1;color:var(--quiet);font-size:1rem}
+h2{font-size:1.3rem;color:var(--purple);margin-top:26px}.row b{font-size:1.06rem}.row small{font-size:.95rem}
+.opt input{accent-color:var(--purple)}.err{color:var(--red)!important}.num{color:var(--orange)}
+</style>
 </head>
 <body>
-<header><h1 id="title">The bar</h1><p id="sub">Loading the menu…</p></header>
+<header><img class="logo" id="mark" src="logo.png" alt="Mar A Lavitch"/><img class="logo" id="pab" src="pool-and-bar.png" alt="Pool and Bar"/><p id="sub">Loading the menu…</p></header>
 <main>
   <section id="s-menu"></section>
 
@@ -116,14 +124,13 @@ function stepper(m) {
 function drawMenu() {
   const open = D.pool.bar_open && D.pool.status !== 'closed';
   D.pool.bar_open = open;
-  $('title').textContent = D.pool.name + ' bar';
   $('sub').textContent = open ? 'Order here and we\'ll tell you when it\'s ready.' : 'The bar is closed right now.';
   const cats = [...new Set(D.menu.map(m => m.category || 'Drinks'))];
   $('s-menu').innerHTML =
     (live ? '<button class="note" id="see" style="width:100%;border:0;text-align:left"><b>You have an order in progress.</b> Tap to see it.</button>' : '') +
     (open ? '' : '<p class="note">You can look at the menu, but ordering is off until the bar opens. This page updates by itself.</p>') +
     (D.menu.length ? cats.map(c => `<h2>${esc(c)}</h2>` + D.menu.filter(m => (m.category || 'Drinks') === c).map(m => `
-      <div class="row ${m.soldOut ? 'out' : ''}"><span class="em">${esc(m.emoji || '🍹')}</span>
+      <div class="row ${m.soldOut ? 'out' : ''}">
         <div class="nm"><b>${esc(m.name)}</b><small>${money(m.price)}${m.desc ? ' · ' + esc(m.desc) : ''}${m.alcohol ? ' · 21+' : ''}</small></div>
         ${stepper(m)}</div>`).join('')).join('') : '<p class="note">The bar menu isn\'t ready yet.</p>');
   if ($('see')) $('see').onclick = () => follow(true);

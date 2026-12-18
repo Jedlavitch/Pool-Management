@@ -148,6 +148,8 @@ header{
 .warn{background:var(--yellow-lt);color:var(--yellow);border-radius:var(--r-sm);padding:12px 14px;
   font-size:.82rem;font-weight:700;margin-bottom:12px;line-height:1.45;}
 </style>
+<link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/>
+<style>header{background:var(--purple);box-shadow:none}.lbl,.fld label{text-transform:none;letter-spacing:0;font-size:1rem;color:var(--ink)}.item,.card{border:1px solid var(--edge)}.item .ds,.pay-opt .d{font-size:.9rem;display:block}.item .nm,.pay-opt .t{display:block;font-size:1rem}.bar button{box-shadow:none}.step .t{text-transform:none;letter-spacing:0;font-size:.82rem}</style>
 </head>
 <body>
 
@@ -164,7 +166,7 @@ header{
 <!-- CHAIR PICKER -->
 <div class="screen active" id="s-chair">
   <div class="intro">
-    <div class="em">🏊</div>
+    <img class="logo" src="logo.png" alt="Mar A Lavitch" style="width:min(290px,76vw);margin:0 auto 18px"/>
     <h1>Where are you sitting?</h1>
     <p>Pick your chair so we know where to bring your drinks.<br/>The number is on the sticker on your lounger.</p>
   </div>
@@ -263,6 +265,10 @@ async function boot() {
       }
     } catch (e) { /* fall through to the normal flow */ }
   }
+  if (!POOL) {
+    // A plain /order link still works: the server picks the club's pool
+    try { POOL = Number((await (await fetch('/api/guest/menu')).json()).pool.id) || null; } catch (e) { /* message below */ }
+  }
   if (!POOL) return fail('This link is missing its pool code. Ask a staff member for the right QR code.');
   let r;
   try {
@@ -276,7 +282,7 @@ async function boot() {
     return fail('The pool is closed right now, so the bar isn\'t taking orders. See you next time!');
   }
   $('h-sub').textContent = r.pool.status === 'limited'
-    ? '⚠️ Limited service today' : 'Order to your chair';
+    ? 'Limited service today' : 'Order to your chair';
 
   if (PASSHOLDER) {
     $('h-sub').textContent = PASSHOLDER.name;
@@ -323,7 +329,7 @@ function useTypedChair() {
 function setSeat(s) {
   seat = typeof s === 'object' ? s : DATA.seats.find(x => String(x.id) === String(s));
   if (!seat) return;
-  $('chair-chip').textContent = '🪑 ' + seat.label;
+  $('chair-chip').textContent = '' + seat.label;
   renderCats(); renderItems();
   showScreen('menu');
 }
@@ -341,10 +347,10 @@ function renderItems() {
   const n = {};
   cart.forEach(li => n[li.menuId] = (n[li.menuId] || 0) + li.qty);
   $('items').innerHTML = (DATA.has_bar ? `<a class="item" style="text-decoration:none" href="/bar?pool=${POOL}">
-      <span class="em">🍸</span><span class="body"><span class="nm">Looking for the bar?</span>
+      <span class="body"><span class="nm">Looking for the bar?</span>
       <span class="ds">Order drinks from the bar menu</span></span><span class="pr">›</span></a>` : '') + (list.length ? list.map(m => `
     <button class="item" onclick="add(${m.id})" ${m.soldOut ? 'disabled style="opacity:.5"' : ''}>
-      <span class="em">${m.emoji || '🥤'}</span>
+      
       <span class="body">
         <span class="nm">${esc(m.name)}</span>
         ${m.desc ? `<span class="ds">${esc(m.desc)}</span>` : ''}
@@ -410,21 +416,21 @@ function renderCart() {
 }
 
 const PAY_OPTS = [
-  {k:'deliver', e:'💵', t:'Pay when it arrives', d:'Your server brings the drinks and takes cash or card at your chair.'},
-  {k:'account', e:'🏠', t:'Charge my member account', d:'Added to your family account and settled at the end of the season.'},
-  {k:'card',    e:'💳', t:'Pay by card now',       d:'Card payments aren\'t switched on yet — pick one of the options above.'},
+  {k:'deliver', e:'', t:'Pay when it arrives', d:'Your server brings the drinks and takes cash or card at your chair.'},
+  {k:'account', e:'', t:'Charge my member account', d:'Added to your family account and settled at the end of the season.'},
+  {k:'card',    e:'', t:'Pay by card now',       d:'Card payments aren\'t switched on yet — pick one of the options above.'},
 ];
 function renderPay() {
   $('pay-opts').innerHTML = PAY_OPTS.map(o =>
     `<button class="pay-opt ${pay === o.k ? 'on' : ''}" onclick="setPay('${o.k}')">
-       <span class="e">${o.e}</span>
+       
        <span><span class="t">${o.t}</span><span class="d">${o.d}</span></span>
      </button>`).join('');
   $('pay-extra').innerHTML = pay === 'account'
     ? `<div class="fld"><label>Member account name or number</label>
          <input id="g-account" placeholder="e.g. Berg family #204" autocomplete="off"/></div>`
     : pay === 'card'
-    ? `<div class="warn">💳 Card payment isn't available yet — the club still needs to connect a card processor. Please choose "Pay when it arrives" or your member account.</div>`
+    ? `<div class="warn">Card payment isn't available yet — the club still needs to connect a card processor. Please choose "Pay when it arrives" or your member account.</div>`
     : '';
   $('place-btn').disabled = pay === 'card';
 }
@@ -464,7 +470,7 @@ function renderTicket() {
   const done = o.kitchen === 'served';
   $('ticket-body').innerHTML = `
     <div class="tick">
-      <div class="em">${done ? '🍹' : '✅'}</div>
+      
       <h2>${done ? 'Enjoy!' : 'Order sent'}</h2>
       <div class="sub">${done ? 'Delivered to' : 'Bringing it to'} <strong>chair ${esc(o.seatLabel)}</strong></div>
       <div class="num">#${o.num}</div>
@@ -473,7 +479,7 @@ function renderTicket() {
       </div>
       <div class="sub" style="margin-top:10px">
         ${o.status === 'paid'
-          ? '✔️ Paid — thanks!'
+          ? 'Paid — thanks!'
           : o.payment === 'account'
             ? 'Charged to your member account.'
             : 'Your server will take payment at your chair.'}
@@ -484,8 +490,8 @@ function renderTicket() {
         <div style="font-weight:800;font-size:.95rem"><span>Total</span><span>${money(o.total)}</span></div>
       </div>
       <div class="send-row">
-        <a href="${smsHref(o)}">💬 Text me this</a>
-        <a href="${mailHref(o)}">✉️ Email it</a>
+        <a href="${smsHref(o)}">Text me this</a>
+        <a href="${mailHref(o)}">Email it</a>
       </div>
     </div>`;
 }

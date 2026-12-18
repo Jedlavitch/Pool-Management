@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════════════════
-   Mar-A-Lavitch — shared deck-map + POS helpers
+   Mar A Lavitch — shared deck-map + POS helpers
    Loaded by BOTH the staff app (worker.html) and the management app
    (pool-manager.html) so the seating layout looks and behaves identically on a
    lifeguard's phone and on the manager's desktop.
@@ -28,15 +28,21 @@ function parseMoney(str) {
 /* ── Seat catalogue ───────────────────────────────────────────────────────
    w/h are the footprint in design units. `bookable:false` means it's deck
    furniture guests aren't seated at (umbrellas, planters, signs). */
+const _line = p => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">${p}</svg>`;
+const DECOR = {
+  umbrella: _line('<path d="M3 12a9 9 0 0 1 18 0zM12 12v8"/>'),
+  planter: _line('<path d="M7 14h10l-1 7H8zM12 14V5M12 9l-4-3M12 8l4-3"/>'),
+  ladder: _line('<path d="M8 3v18M16 3v18M8 8h8M8 13h8M8 18h8"/>'),
+};
 const SEAT_META = {
-  lounger:  { w: 40, h: 62, r: 8,   emoji: '🛋️', label: 'Lounger',  bookable: true,  cap: 1 },
-  chair:    { w: 36, h: 36, r: 7,   emoji: '🪑', label: 'Chair',    bookable: true,  cap: 1 },
-  daybed:   { w: 70, h: 58, r: 10,  emoji: '🛏️', label: 'Daybed',   bookable: true,  cap: 2 },
-  table:    { w: 46, h: 46, r: 999, emoji: '🍽️', label: 'Table',    bookable: true,  cap: 4 },
-  cabana:   { w: 78, h: 74, r: 10,  emoji: '⛱️', label: 'Cabana',   bookable: true,  cap: 6 },
-  umbrella: { w: 32, h: 32, r: 999, emoji: '☂️', label: 'Umbrella', bookable: false, cap: 1 },
-  planter:  { w: 30, h: 30, r: 8,   emoji: '🪴', label: 'Planter',  bookable: false, cap: 1 },
-  ladder:   { w: 26, h: 40, r: 5,   emoji: '🪜', label: 'Ladder',   bookable: false, cap: 1 },
+  lounger:  { w: 40, h: 62, r: 8,   emoji: '', label: 'Lounger',  bookable: true,  cap: 1 },
+  chair:    { w: 36, h: 36, r: 7,   emoji: '', label: 'Chair',    bookable: true,  cap: 1 },
+  daybed:   { w: 70, h: 58, r: 10,  emoji: '', label: 'Daybed',   bookable: true,  cap: 2 },
+  table:    { w: 46, h: 46, r: 999, emoji: '', label: 'Table',    bookable: true,  cap: 4 },
+  cabana:   { w: 78, h: 74, r: 10,  emoji: '', label: 'Cabana',   bookable: true,  cap: 6 },
+  umbrella: { w: 32, h: 32, r: 999, emoji: '', label: 'Umbrella', bookable: false, cap: 1 },
+  planter:  { w: 30, h: 30, r: 8,   emoji: '', label: 'Planter',  bookable: false, cap: 1 },
+  ladder:   { w: 26, h: 40, r: 5,   emoji: '', label: 'Ladder',   bookable: false, cap: 1 },
 };
 const SEAT_ORDER = ['lounger', 'chair', 'daybed', 'table', 'cabana', 'umbrella', 'planter', 'ladder'];
 function meta(type) { return SEAT_META[type] || SEAT_META.lounger; }
@@ -134,7 +140,7 @@ function seatEl(seat, state, opts) {
 
   const showText = m.w >= 30;
   if (state.status === 'decor' || !m.bookable) {
-    el.innerHTML = `<span class="pd-seat-ico">${m.emoji}</span>`;
+    el.innerHTML = `<span class="pd-seat-ico">${DECOR[seat.type] || ''}</span>`;
   } else {
     el.innerHTML =
       `<span class="pd-seat-lbl">${esc(seat.label || '')}</span>` +
@@ -496,26 +502,26 @@ class LayoutEditor {
 /* ══ Starter menu ═════════════════════════════════════════════════════════
    Offered as a one-tap seed so a new pool's POS isn't a blank screen. */
 const STARTER_MENU = [
-  { name: 'Cheeseburger',    price: 8.50, category: 'Grill',   emoji: '🍔' },
-  { name: 'Hot Dog',         price: 5.00, category: 'Grill',   emoji: '🌭' },
-  { name: 'Chicken Tenders', price: 8.00, category: 'Grill',   emoji: '🍗' },
-  { name: 'French Fries',    price: 4.00, category: 'Grill',   emoji: '🍟' },
-  { name: 'Caesar Salad',    price: 9.00, category: 'Grill',   emoji: '🥗' },
-  { name: 'Cheese Pizza',    price: 3.50, category: 'Grill',   emoji: '🍕' },
-  { name: 'Bottled Water',   price: 2.00, category: 'Drinks',  emoji: '💧', taxable: false },
-  { name: 'Soda',            price: 2.50, category: 'Drinks',  emoji: '🥤' },
-  { name: 'Lemonade',        price: 3.00, category: 'Drinks',  emoji: '🍋' },
-  { name: 'Iced Coffee',     price: 4.00, category: 'Drinks',  emoji: '☕' },
-  { name: 'Gatorade',        price: 3.00, category: 'Drinks',  emoji: '🧃' },
-  { name: 'Ice Cream Bar',   price: 3.50, category: 'Snacks',  emoji: '🍦' },
-  { name: 'Popsicle',        price: 2.00, category: 'Snacks',  emoji: '🧊' },
-  { name: 'Chips',           price: 2.00, category: 'Snacks',  emoji: '🥨' },
-  { name: 'Candy',           price: 1.50, category: 'Snacks',  emoji: '🍬' },
-  { name: 'Sunscreen SPF 50', price: 9.00, category: 'Shop',   emoji: '🧴' },
-  { name: 'Goggles',         price: 12.00, category: 'Shop',   emoji: '🥽' },
-  { name: 'Pool Towel',      price: 6.00, category: 'Shop',    emoji: '🧻' },
-  { name: 'Day Pass',        price: 15.00, category: 'Passes', emoji: '🎟️', taxable: false },
-  { name: 'Guest Pass',      price: 10.00, category: 'Passes', emoji: '🎫', taxable: false },
+  { name: 'Cheeseburger',    price: 8.50, category: 'Grill',   emoji: '' },
+  { name: 'Hot Dog',         price: 5.00, category: 'Grill',   emoji: '' },
+  { name: 'Chicken Tenders', price: 8.00, category: 'Grill',   emoji: '' },
+  { name: 'French Fries',    price: 4.00, category: 'Grill',   emoji: '' },
+  { name: 'Caesar Salad',    price: 9.00, category: 'Grill',   emoji: '' },
+  { name: 'Cheese Pizza',    price: 3.50, category: 'Grill',   emoji: '' },
+  { name: 'Bottled Water',   price: 2.00, category: 'Drinks',  emoji: '', taxable: false },
+  { name: 'Soda',            price: 2.50, category: 'Drinks',  emoji: '' },
+  { name: 'Lemonade',        price: 3.00, category: 'Drinks',  emoji: '' },
+  { name: 'Iced Coffee',     price: 4.00, category: 'Drinks',  emoji: '' },
+  { name: 'Gatorade',        price: 3.00, category: 'Drinks',  emoji: '' },
+  { name: 'Ice Cream Bar',   price: 3.50, category: 'Snacks',  emoji: '' },
+  { name: 'Popsicle',        price: 2.00, category: 'Snacks',  emoji: '' },
+  { name: 'Chips',           price: 2.00, category: 'Snacks',  emoji: '' },
+  { name: 'Candy',           price: 1.50, category: 'Snacks',  emoji: '' },
+  { name: 'Sunscreen SPF 50', price: 9.00, category: 'Shop',   emoji: '' },
+  { name: 'Goggles',         price: 12.00, category: 'Shop',   emoji: '' },
+  { name: 'Pool Towel',      price: 6.00, category: 'Shop',    emoji: '' },
+  { name: 'Day Pass',        price: 15.00, category: 'Passes', emoji: '', taxable: false },
+  { name: 'Guest Pass',      price: 10.00, category: 'Passes', emoji: '', taxable: false },
 ];
 
 /* ══ Shared POS/deck domain logic ════════════════════════════════════════*/
@@ -602,10 +608,10 @@ function minutesLeft(endHM) {
 }
 
 const PAYMENTS = {
-  cash:    { label: 'Cash',    emoji: '💵' },
-  card:    { label: 'Card',    emoji: '💳' },
-  account: { label: 'Account', emoji: '🏠' },
-  comp:    { label: 'Comp',    emoji: '🎁' },
+  cash:    { label: 'Cash',    emoji: '' },
+  card:    { label: 'Card',    emoji: '' },
+  account: { label: 'Account', emoji: '' },
+  comp:    { label: 'Comp',    emoji: '' },
 };
 
 /* ══ Square Point of Sale hand-off ════════════════════════════════════════

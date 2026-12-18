@@ -69,11 +69,13 @@
     .card .url { color:#6b7280; }
   }
 </style>
+<link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/>
+<style>h1,.chair{color:var(--purple)!important}.btn{background:var(--purple)}</style>
 </head>
 <body>
 
 <div class="screen-only">
-  <h1>🪑 Chair QR Codes</h1>
+  <h1>Chair QR Codes</h1>
   <p id="blurb">Loading chairs…</p>
   <div class="controls">
     <label class="ctl">Size
@@ -84,7 +86,7 @@
       </select>
     </label>
     <label class="ctl"><input type="checkbox" id="show-house" checked onchange="render()"/> Include a gate poster</label>
-    <button class="btn" onclick="window.print()">🖨️ Print / Save as PDF</button>
+    <button class="btn" onclick="window.print()">Print / Save as PDF</button>
     <button class="btn sec" onclick="location.href='/maralavitchmanagement'">← Back to dashboard</button>
   </div>
 </div>
@@ -177,7 +179,7 @@ function render() {
 
   document.getElementById('note').style.display = '';
   document.getElementById('note').innerHTML =
-    `⚠️ These codes point at <code>${esc(BASE)}</code>. That address has to be reachable from your guests'
+    `These codes point at <code>${esc(BASE)}</code>. That address has to be reachable from your guests'
      phones — a <code>.local</code> or <code>192.168.x.x</code> address only works for phones on the pool's own
      Wi-Fi. If guests will be on cellular data, deploy the app to its public address first and reprint,
      or the codes will fail for them.`;

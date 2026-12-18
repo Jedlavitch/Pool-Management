@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Mar-A-Lavitch — Reset this device</title>
+<title>Mar A Lavitch — Reset this device</title>
 <style>
   * { box-sizing:border-box; margin:0; padding:0; }
   body { font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Helvetica,Arial,sans-serif;
@@ -20,17 +20,19 @@
   .btn.go { background:#16a34a; }
   .log { margin-top:20px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;
     padding:14px 16px; font-size:.84rem; line-height:1.8; display:none; }
-  .log div::before { content:'✓ '; color:#16a34a; font-weight:800; }
+  .log div::before { content:''; color:#16a34a; font-weight:800; }
   .links { margin-top:18px; display:none; gap:10px; flex-direction:column; }
   .links a { display:block; padding:14px; border-radius:10px; background:#f1f5f9; color:#023e8a;
     text-decoration:none; font-weight:700; text-align:center; font-size:.92rem; border:1px solid #e2e8f0; }
   .note { margin-top:18px; background:#fffbeb; border:1px solid #fde68a; border-radius:10px;
     padding:12px 14px; font-size:.82rem; color:#92400e; line-height:1.55; text-align:left; }
 </style>
+<link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/>
+<style>h1,.chair{color:var(--purple)!important}.btn{background:var(--purple)}</style>
 </head>
 <body>
 <div class="card">
-  <div class="em">🔧</div>
+  <img class="logo" src="logo.png" alt="Mar A Lavitch" style="width:230px;margin:0 auto 16px"/>
   <h1>Reset this device</h1>
   <p>
     Clears everything this phone, tablet or computer has stored for the pool apps — the offline
@@ -97,7 +99,7 @@ async function run() {
   } catch (e) { log('Cache clear skipped'); }
 
   log('Done — this device is back to a clean state');
-  btn.textContent = 'Reset complete ✓';
+  btn.textContent = 'Reset complete';
   btn.classList.add('go');
   document.getElementById('links').style.display = 'flex';
 }

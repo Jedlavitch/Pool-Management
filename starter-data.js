@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════════════════
-   Mar-A-Lavitch — the starting contents for a browser-hosted install.
+   Mar A Lavitch — the starting contents for a browser-hosted install.
 
 
    Dates are computed at load time so the app always opens on "today",
@@ -168,32 +168,32 @@ const START_LAYOUT = {
 };
 
 const START_MENU = [
-  {"id":3000,"poolId":900000000001,"name":"Cheeseburger","price":850,"category":"Grill","emoji":"🍔","desc":"","taxable":true,"active":true},
-  {"id":3001,"poolId":900000000001,"name":"Hot Dog","price":500,"category":"Grill","emoji":"🌭","desc":"","taxable":true,"active":true},
-  {"id":3002,"poolId":900000000001,"name":"Chicken Tenders","price":800,"category":"Grill","emoji":"🍗","desc":"","taxable":true,"active":true},
-  {"id":3003,"poolId":900000000001,"name":"French Fries","price":400,"category":"Grill","emoji":"🍟","desc":"","taxable":true,"active":true},
-  {"id":3004,"poolId":900000000001,"name":"Caesar Salad","price":900,"category":"Grill","emoji":"🥗","desc":"","taxable":true,"active":true},
-  {"id":3005,"poolId":900000000001,"name":"Cheese Pizza","price":350,"category":"Grill","emoji":"🍕","desc":"","taxable":true,"active":true},
-  {"id":3006,"poolId":900000000001,"name":"Bottled Water","price":200,"category":"Drinks","emoji":"💧","desc":"","taxable":false,"active":true},
-  {"id":3007,"poolId":900000000001,"name":"Soda","price":250,"category":"Drinks","emoji":"🥤","desc":"","taxable":true,"active":true},
-  {"id":3008,"poolId":900000000001,"name":"Lemonade","price":300,"category":"Drinks","emoji":"🍋","desc":"","taxable":true,"active":true},
-  {"id":3009,"poolId":900000000001,"name":"Iced Coffee","price":400,"category":"Drinks","emoji":"☕","desc":"","taxable":true,"active":true},
-  {"id":3010,"poolId":900000000001,"name":"Gatorade","price":300,"category":"Drinks","emoji":"🧃","desc":"","taxable":true,"active":true},
-  {"id":3011,"poolId":900000000001,"name":"Ice Cream Bar","price":350,"category":"Snacks","emoji":"🍦","desc":"","taxable":true,"active":true},
-  {"id":3012,"poolId":900000000001,"name":"Popsicle","price":200,"category":"Snacks","emoji":"🧊","desc":"","taxable":true,"active":true},
-  {"id":3013,"poolId":900000000001,"name":"Chips","price":200,"category":"Snacks","emoji":"🥨","desc":"","taxable":true,"active":true},
-  {"id":3014,"poolId":900000000001,"name":"Candy","price":150,"category":"Snacks","emoji":"🍬","desc":"","taxable":true,"active":true},
-  {"id":3015,"poolId":900000000001,"name":"Sunscreen SPF 50","price":900,"category":"Shop","emoji":"🧴","desc":"","taxable":true,"active":true},
-  {"id":3016,"poolId":900000000001,"name":"Goggles","price":1200,"category":"Shop","emoji":"🥽","desc":"","taxable":true,"active":true},
-  {"id":3017,"poolId":900000000001,"name":"Pool Towel","price":600,"category":"Shop","emoji":"🧻","desc":"","taxable":true,"active":true},
-  {"id":3018,"poolId":900000000001,"name":"Day Pass","price":1500,"category":"Passes","emoji":"🎟️","desc":"","taxable":false,"active":true},
-  {"id":3019,"poolId":900000000001,"name":"Guest Pass","price":1000,"category":"Passes","emoji":"🎫","desc":"","taxable":false,"active":true}
+  {"id":3000,"poolId":900000000001,"name":"Cheeseburger","price":850,"category":"Grill","emoji":"","desc":"","taxable":true,"active":true},
+  {"id":3001,"poolId":900000000001,"name":"Hot Dog","price":500,"category":"Grill","emoji":"","desc":"","taxable":true,"active":true},
+  {"id":3002,"poolId":900000000001,"name":"Chicken Tenders","price":800,"category":"Grill","emoji":"","desc":"","taxable":true,"active":true},
+  {"id":3003,"poolId":900000000001,"name":"French Fries","price":400,"category":"Grill","emoji":"","desc":"","taxable":true,"active":true},
+  {"id":3004,"poolId":900000000001,"name":"Caesar Salad","price":900,"category":"Grill","emoji":"","desc":"","taxable":true,"active":true},
+  {"id":3005,"poolId":900000000001,"name":"Cheese Pizza","price":350,"category":"Grill","emoji":"","desc":"","taxable":true,"active":true},
+  {"id":3006,"poolId":900000000001,"name":"Bottled Water","price":200,"category":"Drinks","emoji":"","desc":"","taxable":false,"active":true},
+  {"id":3007,"poolId":900000000001,"name":"Soda","price":250,"category":"Drinks","emoji":"","desc":"","taxable":true,"active":true},
+  {"id":3008,"poolId":900000000001,"name":"Lemonade","price":300,"category":"Drinks","emoji":"","desc":"","taxable":true,"active":true},
+  {"id":3009,"poolId":900000000001,"name":"Iced Coffee","price":400,"category":"Drinks","emoji":"","desc":"","taxable":true,"active":true},
+  {"id":3010,"poolId":900000000001,"name":"Gatorade","price":300,"category":"Drinks","emoji":"","desc":"","taxable":true,"active":true},
+  {"id":3011,"poolId":900000000001,"name":"Ice Cream Bar","price":350,"category":"Snacks","emoji":"","desc":"","taxable":true,"active":true},
+  {"id":3012,"poolId":900000000001,"name":"Popsicle","price":200,"category":"Snacks","emoji":"","desc":"","taxable":true,"active":true},
+  {"id":3013,"poolId":900000000001,"name":"Chips","price":200,"category":"Snacks","emoji":"","desc":"","taxable":true,"active":true},
+  {"id":3014,"poolId":900000000001,"name":"Candy","price":150,"category":"Snacks","emoji":"","desc":"","taxable":true,"active":true},
+  {"id":3015,"poolId":900000000001,"name":"Sunscreen SPF 50","price":900,"category":"Shop","emoji":"","desc":"","taxable":true,"active":true},
+  {"id":3016,"poolId":900000000001,"name":"Goggles","price":1200,"category":"Shop","emoji":"","desc":"","taxable":true,"active":true},
+  {"id":3017,"poolId":900000000001,"name":"Pool Towel","price":600,"category":"Shop","emoji":"","desc":"","taxable":true,"active":true},
+  {"id":3018,"poolId":900000000001,"name":"Day Pass","price":1500,"category":"Passes","emoji":"","desc":"","taxable":false,"active":true},
+  {"id":3019,"poolId":900000000001,"name":"Guest Pass","price":1000,"category":"Passes","emoji":"","desc":"","taxable":false,"active":true}
 ];
 
 /* ── What a fresh browser-hosted install starts with ─────────────────────*/
 global.STARTER_DATA = function () {
   return JSON.parse(JSON.stringify({
-    pools: [{ id: POOL_ID, name: 'Mar-A-Lavitch Pool', status: 'open',
+    pools: [{ id: POOL_ID, name: 'Mar A Lavitch Pool', status: 'open',
               address: '1 Poolside Ln, Bethesda, MD', created: dayOffset(-60), tax_rate: 6.0 }],
     pool_status: 'open',
     employees: START_EMPLOYEES,

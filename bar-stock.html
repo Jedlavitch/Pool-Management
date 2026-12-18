@@ -42,14 +42,17 @@ dialog label{display:block;margin:10px 0 4px;font-weight:600;font-size:.9rem}
 #qr img,#qr canvas{display:block}
 [hidden]{display:none!important}
 </style>
+<link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/>
+<style>header{background:var(--stripe) bottom/100% 9px no-repeat,var(--purple);padding-bottom:23px}header .logo{width:150px}header h1{flex-basis:170px}
+:root{--ink:#33202e}.warn{background:#ffe9bd;color:var(--ink)}input,select{border-color:var(--field)}input[type=checkbox]{accent-color:var(--purple)}body{font-size:16px}</style>
 </head>
 <body>
 <header>
-  <h1>🍸 Bar</h1>
+  <img class="logo" src="logo-line.png" alt="Mar A Lavitch"/><h1>Bar and stock</h1>
   <select id="pool" style="width:auto;color:var(--ink)" aria-label="Pool" hidden></select>
   <button id="open"></button>
   <a id="screen" href="/kds?station=bar" target="_blank">Order screen</a>
-  <a href="/maralavitchmanagement" id="dash">Dashboard</a>
+  <a href="/maralavitchmanagement" id="dash">Back to Today</a>
 </header>
 <main id="main" hidden>
   <div id="low"></div>
@@ -76,7 +79,7 @@ dialog label{display:block;margin:10px 0 4px;font-weight:600;font-size:.9rem}
         <label>Name<input id="m-name" maxlength="60"/></label>
         <label>Price ($)<input id="m-price" type="number" min="0" step="0.01" inputmode="decimal"/></label>
         <label>Section<input id="m-cat" placeholder="Cocktails" maxlength="30"/></label>
-        <label>Icon<input id="m-emoji" placeholder="🍹" maxlength="4"/></label>
+        
       </div>
       <div class="grid" style="margin-top:8px"><label class="chk"><input type="checkbox" id="m-alc"/> Alcohol (21+)</label><label class="chk"><input type="checkbox" id="m-act" checked/> Show to customers</label></div>
       <h2 style="margin-top:12px">What each one uses from stock</h2>
@@ -151,7 +154,7 @@ function draw() {
     : '<p class="mut">Nothing in stock yet. Add your first bottle or case below.</p>';
   const bar = D.menu.filter(m => m.station === 'bar'), inv = id => D.inventory.find(i => i.id === id) || {};
   const rest = D.menu.filter(m => m.station !== 'bar');
-  $('drinks').innerHTML = (bar.length ? bar.map(m => `<div class="row"><div class="nm"><b>${esc(m.emoji)} ${esc(m.name)}</b> $${(m.price / 100).toFixed(2)}${m.active === false ? ' (hidden)' : ''}${m.alcohol ? ' · 21+' : ''}<br/>
+  $('drinks').innerHTML = (bar.length ? bar.map(m => `<div class="row"><div class="nm"><b>${esc(m.name)}</b> $${(m.price / 100).toFixed(2)}${m.active === false ? ' (hidden)' : ''}${m.alcohol ? ' · 21+' : ''}<br/>
     <small>${(m.recipe || []).length ? 'Uses ' + m.recipe.map(r => `${num(r.amount)} ${esc(inv(r.invId).unit)} ${esc(inv(r.invId).name)}`).join(', ') : 'Not linked to stock, so sales won\'t lower any count'}</small></div>
     ${D.manager ? `<div class="act"><button data-m="edit" data-id="${m.id}">Edit</button><button data-m="off" data-id="${m.id}">Move to snack bar</button></div>` : ''}</div>`).join('') : '<p class="mut">No drinks on the bar menu yet.</p>')
     + (D.manager && rest.length ? `<div class="row"><label class="nm" for="mv">Move an item here from the snack bar menu<select id="mv"><option value="">Choose…</option>${rest.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label></div>` : '');
@@ -205,7 +208,7 @@ $('drinks').onclick = e => {
   if (!m || !e.target.dataset.m) return;
   if (e.target.dataset.m === 'off') return save('/api/menu/update', { id: m.id, station: 'kitchen' });
   resetMenu(); editMenu = m.id; $('m-title').textContent = 'Edit ' + m.name; $('m-cancel').hidden = false;
-  $('m-name').value = m.name; $('m-price').value = (m.price / 100).toFixed(2); $('m-cat').value = m.category || ''; $('m-emoji').value = m.emoji || ''; $('m-alc').checked = !!m.alcohol; $('m-act').checked = m.active !== false;
+  $('m-name').value = m.name; $('m-price').value = (m.price / 100).toFixed(2); $('m-cat').value = m.category || ''; $('m-alc').checked = !!m.alcohol; $('m-act').checked = m.active !== false;
   (m.recipe || []).forEach(addIng); $('menu-form').scrollIntoView();
 };
 $('menu-form').onsubmit = async e => {
@@ -214,7 +217,7 @@ $('menu-form').onsubmit = async e => {
   if (!Number($('m-price').value) && !confirm('There is no price, so this will be free. Save anyway?')) return;
   const recipe = [...document.querySelectorAll('.ing')].map(d => ({ invId: Number(d.querySelector('select').value), amount: d.querySelector('input').value }));
   if (recipe.some(r => !(Number(r.amount) > 0))) return alert('Enter how much of each ingredient it uses.');
-  const body = { name: $('m-name').value, price: $('m-price').value, category: $('m-cat').value || 'Drinks', emoji: $('m-emoji').value, alcohol: $('m-alc').checked, active: $('m-act').checked, station: 'bar', recipe };
+  const body = { name: $('m-name').value, price: $('m-price').value, category: $('m-cat').value || 'Drinks', alcohol: $('m-alc').checked, active: $('m-act').checked, station: 'bar', recipe };
   if (await save(editMenu ? '/api/menu/update' : '/api/menu', editMenu ? { id: editMenu, ...body } : { poolId: pid, ...body })) resetMenu();
 };
 load();

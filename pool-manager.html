@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Maralavitchmanagement</title>
+<title>Mar A Lavitch</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
   /* Sign-in gate */
@@ -150,14 +150,66 @@
   .bar-fill { height:100%; background:var(--blue); }
   .money { font-variant-numeric:tabular-nums; font-weight:700; }
 </style>
+<link rel="stylesheet" href="theme.css"/>
+<link rel="icon" href="icon-180.png"/>
+<style>
+/* ══ Layout: menu on the left, one job per page ══════════════════════════ */
+:root{--radius:14px}
+body{font-size:16px;line-height:1.5}
+.shell{display:flex;min-height:100vh}
+#side{width:244px;flex:none;background:#fff;border-right:1px solid var(--edge);padding:22px 14px;position:sticky;top:0;height:100vh;overflow-y:auto}
+#side .logo{width:176px;margin:0 12px 16px}
+#side nav{display:block;background:none;overflow:visible}
+#side h3{font-size:.88rem;font-weight:600;color:var(--quiet);margin:18px 12px 4px}
+#side nav button{display:block;width:100%;min-height:42px;padding:8px 12px;text-align:left;font:inherit;font-weight:550;color:var(--ink);background:none;border:0;border-radius:9px}
+#side nav button:hover{background:var(--cream)}
+#side nav button.active{background:var(--purple);color:#fff}
+.main{flex:1;min-width:0}
+header{background:none;color:var(--ink);box-shadow:none;position:static;padding:22px 28px 4px;gap:14px;justify-content:flex-start}
+header h1{flex:1;font-size:1.75rem;font-weight:750;color:var(--purple);min-width:0;line-height:1.2}
+header span{font-size:.95rem;opacity:1;color:var(--quiet);white-space:nowrap}
+#pool-switcher{width:auto;max-width:230px;font-weight:600}
+#menu-btn{display:none;font:inherit;font-weight:600;min-height:44px;padding:8px 14px;border:1px solid var(--field);border-radius:9px;background:#fff;color:var(--ink)}
+.page{max-width:1100px;margin:0;padding:18px 28px 56px}
+.card,.stat-box{box-shadow:none;border:1px solid var(--edge)}
+.card{padding:20px;margin-bottom:18px}
+.card h2{font-size:1.15rem;border:0;padding:0;margin-bottom:14px;color:var(--ink)}
+label{font-size:.94rem;text-transform:none;letter-spacing:0;color:var(--ink)}
+input,select,textarea{font-size:16px!important;min-height:44px;border:1px solid var(--field)!important;border-radius:9px!important;background:#fff;color:var(--ink)}
+input[type=checkbox],input[type=radio]{min-height:20px;width:20px!important;height:20px;accent-color:var(--purple)}
+.btn,.btn-sm,.btn-danger,.day-pill,.seat-tool{font:inherit;font-size:.95rem;font-weight:600;min-height:42px;padding:8px 16px;border-radius:9px}
+.btn{background:#fff;color:var(--ink);border:1px solid var(--field)}
+.btn-primary{background:var(--purple);border-color:var(--purple);color:#fff}
+.btn-success{background:var(--green);border-color:var(--green);color:#fff}
+.btn-danger{background:#fff;color:var(--red);border:1px solid #e5b3ba}
+table{font-size:.96rem} th{text-transform:none;letter-spacing:0;font-size:.9rem;background:none;border-bottom:1px solid var(--edge)} td{padding:11px 10px} tr:hover td{background:var(--cream)}
+.stat-box{text-align:left}.stat-box .lbl{text-transform:none;font-size:.92rem}.stat-box .val{font-size:1.6rem;color:var(--purple)}
+.badge,.pay-pill{font-size:.86rem}.range-hint,.sched-legend .lg,.mgr-legend .lg{font-size:.86rem}
+.shift-cell{background:var(--accent-soft);color:var(--purple-deep)}.qr-url{background:var(--cream);color:var(--ink)}
+.menu-cat-h{text-transform:none;letter-spacing:0;font-size:1.05rem;color:var(--purple)}.mrow .nm b{font-size:1rem}.mrow .nm div{font-size:.9rem}
+.quick{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px}.two .card{margin:0}
+.tline{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-top:1px solid var(--edge)}.tline:first-child{border:0}
+.tline small{display:block;color:var(--quiet);font-size:.9rem}.tline .side{text-align:right;font-variant-numeric:tabular-nums}
+.none{color:var(--quiet)}
+.alert{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:#ffe9bd;border-radius:14px;padding:12px 16px;margin-bottom:12px;font-weight:600}
+#gate{background:var(--cream)!important}.gate-card{border:1px solid var(--edge)}.gate-card .logo{width:230px;margin:0 auto 14px}#gate-go{background:var(--purple)!important;min-height:48px}
+@media (max-width:900px){
+  #side{position:fixed;z-index:200;left:0;transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility .2s;width:min(290px,84vw)}
+  .menu-open #side{transform:none;visibility:visible}
+  .menu-open #shade{position:fixed;inset:0;background:rgba(51,32,46,.5);z-index:150}
+  #menu-btn{display:block} header{padding:14px 16px 2px;gap:10px} header h1{font-size:1.35rem} #header-clock{display:none} #pool-switcher{max-width:36vw}
+  .page{padding:14px 16px 44px}
+}
+@media (prefers-reduced-motion:reduce){#side{transition:none}}
+</style>
 </head>
 <body>
 
 <!-- Sign-in gate: covers the dashboard until a manager authenticates. -->
 <div id="gate">
   <div class="gate-card">
-    <div class="gate-mark">🏊</div>
-    <h2>Mar-A-Lavitch</h2>
+    <img class="logo" src="logo.png" alt="Mar A Lavitch"/>
     <p class="gate-sub">Management sign-in</p>
     <label class="gate-lbl" for="gate-who">Who are you?</label>
     <select id="gate-who"></select>
@@ -168,53 +220,63 @@
   </div>
 </div>
 
+<div class="shell">
+<aside id="side">
+  <img class="logo" src="logo.png" alt="Mar A Lavitch"/>
+  <nav aria-label="Main menu">
+    <button class="active" data-page="today" onclick="showPage('today')">Today</button>
+    <h3>Staff</h3>
+    <button data-page="schedule" onclick="showPage('schedule')">Schedule</button>
+    <button data-page="timeclock" onclick="showPage('timeclock')">Time clock</button>
+    <button data-page="employees" onclick="showPage('employees')">People</button>
+    <button data-page="reports" onclick="showPage('reports')">Hours and reports</button>
+    <button data-page="board" onclick="showPage('board')">Messages</button>
+    <h3>Pool</h3>
+    <button data-page="chemicals" onclick="showPage('chemicals')">Water tests</button>
+    <button data-page="layout" onclick="showPage('layout')">Chairs and deck</button>
+    <button data-page="passes" onclick="showPage('passes')">Guest passes</button>
+    <h3>Food and bar</h3>
+    <button data-page="kitchen" onclick="showPage('kitchen')">Orders</button>
+    <button data-page="menu" onclick="showPage('menu')">Snack bar menu</button>
+    <button onclick="location.href='bar-stock.html'">Bar and stock</button>
+    <button data-page="sales" onclick="showPage('sales')">Sales</button>
+    <h3>Setup</h3>
+    <button data-page="pools" onclick="showPage('pools')">Pools and backups</button>
+  </nav>
+</aside>
+<div id="shade" onclick="toggleMenu(false)"></div>
+<div class="main">
+<div class="stripe"></div>
 <header>
-  <h1>🏊 Maralavitchmanagement</h1>
-  <div style="display:flex;align-items:center;gap:14px">
-    <div style="display:flex;align-items:center;gap:6px">
-      <span style="font-size:.72rem;opacity:.7">POOL</span>
-      <select id="pool-switcher" onchange="switchPool(this.value)"
-        style="padding:6px 10px;border-radius:6px;border:none;font-size:.85rem;font-weight:700;background:rgba(255,255,255,.18);color:#fff;cursor:pointer;max-width:200px"></select>
-    </div>
-    <span id="header-clock" style="white-space:nowrap"></span>
-  </div>
+  <button id="menu-btn" aria-controls="side" aria-expanded="false" onclick="toggleMenu()">Menu</button>
+  <h1 id="page-title">Today</h1>
+  <select id="pool-switcher" aria-label="Pool" onchange="switchPool(this.value)"></select>
+  <span id="header-clock"></span>
 </header>
 
-<nav>
-  <button class="active" onclick="showPage('chemicals',this)">Chemicals</button>
-  <button onclick="showPage('schedule',this)">Schedule</button>
-  <button onclick="showPage('timeclock',this)">Time Clock</button>
-  <button onclick="showPage('employees',this)">Employees</button>
-  <button onclick="showPage('board',this)">Board</button>
-  <button onclick="showPage('menu',this)">🍔 Menu</button>
-  <button onclick="location.href='bar-stock.html'">🍸 Bar</button>
-  <button onclick="showPage('layout',this)">🪑 Layout</button>
-  <button onclick="showPage('sales',this)">💰 Sales</button>
-  <button onclick="showPage('kitchen',this)">🍳 Kitchen</button>
-  <button onclick="showPage('passes',this)">🎟️ Passes</button>
-  <button onclick="showPage('reports',this)">Reports</button>
-  <button onclick="showPage('pools',this)">🏊 Pools</button>
-</nav>
+<!-- TODAY -->
+<div class="page active" id="page-today">
+  <div id="today-alerts"></div>
+  <div class="quick">
+    <button class="btn btn-primary" onclick="showPage('chemicals');document.getElementById('chem-cl').focus()">Log a water test</button>
+    <button class="btn" onclick="showPage('timeclock')">Clock someone in or out</button>
+    <button class="btn" onclick="showPage('schedule')">Add a shift</button>
+    <button class="btn" onclick="showPage('board')">Message staff</button>
+  </div>
+  <div class="two">
+    <div class="card"><h2>Working now</h2><div id="today-in"></div></div>
+    <div class="card"><h2>Today's shifts</h2><div id="today-shifts"></div></div>
+    <div class="card"><h2>Pool water</h2><div id="today-water"></div></div>
+    <div class="card"><h2>Food and bar</h2><div id="today-food"></div></div>
+  </div>
+</div>
 
 <!-- CHEMICALS -->
-<div class="page active" id="page-chemicals">
+<div class="page" id="page-chemicals">
   <div class="stats-grid" id="chem-stats"></div>
 
-  <!-- QR Code card -->
   <div class="card">
-    <h2>Guard Scan-to-Log QR Code</h2>
-    <div class="qr-section">
-      <div id="qrcode"></div>
-      <div class="qr-info">
-        <p style="font-size:.9rem">Guards scan this code with their phone to log chemical readings from anywhere on the pool deck.</p>
-        <div class="qr-url" id="qr-url">Loading…</div>
-        <p style="font-size:.75rem;color:var(--muted);margin-top:8px">Phones must be on the same WiFi network.</p>
-      </div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2>Manual Log Entry</h2>
+    <h2>Log a water test</h2>
     <div class="form-row">
       <div class="form-group">
         <label>Date</label>
@@ -257,18 +319,30 @@
       </div>
       <div class="form-group" style="flex:0">
         <label>&nbsp;</label>
-        <button class="btn btn-primary" onclick="logChemical()">Log Reading</button>
+        <button class="btn btn-primary" onclick="logChemical()">Save test</button>
       </div>
     </div>
   </div>
 
   <div class="card">
-    <h2>Recent Readings <button class="btn btn-sm btn-primary" style="float:right" onclick="renderChemicals()">↻ Refresh</button></h2>
+    <h2>Recent Readings <button class="btn btn-sm btn-primary" style="float:right" onclick="renderChemicals()">Refresh</button></h2>
     <div style="overflow-x:auto">
       <table>
         <thead><tr><th>Date/Time</th><th>Type</th><th>Cl (ppm)</th><th>pH</th><th>Comb. Cl</th><th>By</th><th>Status</th><th></th></tr></thead>
         <tbody id="chem-table"></tbody>
       </table>
+    </div>
+  </div>
+  <!-- QR Code card -->
+  <div class="card">
+    <h2>Let guards log from their phones</h2>
+    <div class="qr-section">
+      <div id="qrcode"></div>
+      <div class="qr-info">
+        <p style="font-size:.9rem">Guards scan this code with their phone to log chemical readings from anywhere on the pool deck.</p>
+        <div class="qr-url" id="qr-url">Loading…</div>
+        
+      </div>
     </div>
   </div>
 </div>
@@ -292,7 +366,7 @@
   </div>
   <div class="card">
     <h2>Shift & Day-Off Requests <span id="req-badge" style="margin-left:6px"></span>
-      <button class="btn btn-sm" style="float:right;background:#f1f5f9" onclick="renderSchedule()">↻ Refresh</button>
+      <button class="btn btn-sm" style="float:right;background:#f1f5f9" onclick="renderSchedule()">Refresh</button>
     </h2>
     <div id="req-list"><p class="empty">No requests yet.</p></div>
   </div>
@@ -368,7 +442,7 @@
     <div id="tc-status" style="margin-top:10px"></div>
   </div>
   <div class="card">
-    <h2>☕ Breaks</h2>
+    <h2>Breaks</h2>
     <p style="font-size:.82rem;color:var(--muted);margin-bottom:12px">Assign a break to a staff member — they'll get a notification and can start it from their phone. <strong>Only managers and staffers can assign breaks.</strong></p>
     <div class="form-row">
       <div class="form-group">
@@ -405,7 +479,7 @@
     <div id="brk-list" style="margin-top:8px"></div>
   </div>
   <div class="card">
-    <h2>Today's Punches <button class="btn btn-sm btn-primary" style="float:right" onclick="renderTimeclock()">↻ Refresh</button></h2>
+    <h2>Today's Punches <button class="btn btn-sm btn-primary" style="float:right" onclick="renderTimeclock()">Refresh</button></h2>
     <div id="tc-punches"></div>
   </div>
   <div class="card">
@@ -478,7 +552,7 @@
 <!-- BOARD -->
 <div class="page" id="page-board">
   <div class="card" style="border:2px solid var(--blue-light)">
-    <h2>📣 Send Notification to Staff</h2>
+    <h2>Send Notification to Staff</h2>
     <p style="font-size:.82rem;color:var(--muted);margin-bottom:12px">
       Pushes an instant alert to staff phones and their in-app bell. Goes to staff at
       <strong id="notif-pool-name">this pool</strong>.</p>
@@ -489,22 +563,22 @@
       </div>
       <div class="form-group" style="flex:2">
         <label>Title</label>
-        <input type="text" id="notif-title" placeholder="📢 Message from Management" />
+        <input type="text" id="notif-title" placeholder="Message from Management" />
       </div>
     </div>
     <div class="form-group" style="margin-bottom:10px">
       <label>Message</label>
       <textarea id="notif-msg" rows="2" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:.9rem;font-family:inherit;resize:vertical" placeholder="e.g. Staff meeting at 3pm today by the lifeguard stand."></textarea>
     </div>
-    <button class="btn btn-primary" onclick="sendNotification()">📤 Send Notification</button>
+    <button class="btn btn-primary" onclick="sendNotification()">Send Notification</button>
     <div id="notif-send-result" style="font-size:.85rem;margin-top:8px"></div>
   </div>
   <div class="card">
     <h2>Pool Status</h2>
     <div class="form-row" style="margin-bottom:0">
-      <button class="btn btn-sm" id="bstatus-open"    onclick="setPoolStatus('open')"   >🟢 Open</button>
-      <button class="btn btn-sm" id="bstatus-limited" onclick="setPoolStatus('limited')">🟡 Limited</button>
-      <button class="btn btn-sm" id="bstatus-closed"  onclick="setPoolStatus('closed')" >🔴 Closed</button>
+      <button class="btn btn-sm" id="bstatus-open"    onclick="setPoolStatus('open')"   >Open</button>
+      <button class="btn btn-sm" id="bstatus-limited" onclick="setPoolStatus('limited')">Limited</button>
+      <button class="btn btn-sm" id="bstatus-closed"  onclick="setPoolStatus('closed')" >Closed</button>
     </div>
   </div>
   <div class="card">
@@ -517,9 +591,9 @@
       <div class="form-group">
         <label>Priority</label>
         <select id="ann-priority">
-          <option value="info">ℹ️ Info</option>
-          <option value="warn">⚠️ Warning</option>
-          <option value="urgent">🚨 Urgent</option>
+          <option value="info">Info</option>
+          <option value="warn">Warning</option>
+          <option value="urgent">Urgent</option>
         </select>
       </div>
     </div>
@@ -543,11 +617,11 @@
       <div class="form-group">
         <label>Type</label>
         <select id="res-type">
-          <option value="procedure">📄 Procedure</option>
-          <option value="info">ℹ️ Info</option>
-          <option value="contact">📞 Contact</option>
-          <option value="link">🔗 Link</option>
-          <option value="schedule">📅 Schedule</option>
+          <option value="procedure">Procedure</option>
+          <option value="info">Info</option>
+          <option value="contact">Contact</option>
+          <option value="link">Link</option>
+          <option value="schedule">Schedule</option>
         </select>
       </div>
     </div>
@@ -654,7 +728,7 @@
     <h2 id="menu-form-title">Add Menu Item</h2>
     <input type="hidden" id="mi-id" />
     <div class="form-row">
-      <div class="form-group" style="flex:0 0 78px"><label>Icon</label><input type="text" id="mi-emoji" maxlength="2" placeholder="🍔" /></div>
+      
       <div class="form-group" style="flex:2"><label>Name</label><input type="text" id="mi-name" placeholder="e.g. Cheeseburger" /></div>
       <div class="form-group" style="flex:0 0 110px"><label>Price ($)</label><input type="number" id="mi-price" step="0.01" min="0" placeholder="8.50" /></div>
       <div class="form-group"><label>Category</label><input type="text" id="mi-cat" list="mi-cats" placeholder="Grill" /><datalist id="mi-cats"></datalist></div>
@@ -715,9 +789,9 @@
       <div class="form-group" style="flex:0 0 100px"><label>How many</label><input type="number" id="row-count" value="8" min="1" max="30" /></div>
       <div class="form-group" style="flex:0"><label>&nbsp;</label>
         <div style="display:flex;gap:8px">
-          <button class="btn btn-primary btn-sm" onclick="mgrAddRow(false)">↔ Across</button>
-          <button class="btn btn-primary btn-sm" onclick="mgrAddRow(true)">↕ Down</button>
-          <button class="btn btn-sm" style="background:#f3f4f6" onclick="mgrAddZone()">🏷️ Add zone</button>
+          <button class="btn btn-primary btn-sm" onclick="mgrAddRow(false)">Across</button>
+          <button class="btn btn-primary btn-sm" onclick="mgrAddRow(true)">Down</button>
+          <button class="btn btn-sm" style="background:#f3f4f6" onclick="mgrAddZone()">Add zone</button>
         </div>
       </div>
     </div>
@@ -740,8 +814,8 @@
       One QR per lounger. A guest scans the code on their chair and orders drinks straight to it —
       the ticket lands in the POS as an open tab and on the kitchen screen, with the chair already attached.</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-      <button class="btn btn-primary" onclick="openChairQR()">🪑 Print chair QR codes</button>
-      <button class="btn" style="background:#f3f4f6" onclick="previewGuestOrdering()">👀 Preview what guests see</button>
+      <button class="btn btn-primary" onclick="openChairQR()">Print chair QR codes</button>
+      <button class="btn" style="background:#f3f4f6" onclick="previewGuestOrdering()">Preview what guests see</button>
       <span class="range-hint" id="qr-hint"></span>
     </div>
   </div>
@@ -817,7 +891,7 @@
         <input type="text" id="kds-label" placeholder="e.g. Snack bar tablet" />
       </div>
       <div class="form-group" style="flex:0"><label>&nbsp;</label>
-        <button class="btn btn-primary" onclick="addKdsDevice()">➕ Add screen</button></div>
+        <button class="btn btn-primary" onclick="addKdsDevice()">Add screen</button></div>
     </div>
     <div id="kds-devices"></div>
     <p class="range-hint" style="margin-top:10px">
@@ -827,7 +901,7 @@
 
   <div class="card">
     <h2>On the Pass
-      <button class="btn btn-sm btn-primary" style="float:right" onclick="renderKitchen()">↻ Refresh</button>
+      <button class="btn btn-sm btn-primary" style="float:right" onclick="renderKitchen()">Refresh</button>
     </h2>
     <p style="font-size:.82rem;color:var(--muted);margin-bottom:10px">
       Every order carries two states: the tab is the money, the kitchen is the food.
@@ -864,7 +938,7 @@
     <div id="pass-new"></div>
   </div>
   <div class="card">
-    <h2>Passes <button class="btn btn-sm btn-primary" style="float:right" onclick="renderPasses()">↻ Refresh</button></h2>
+    <h2>Passes <button class="btn btn-sm btn-primary" style="float:right" onclick="renderPasses()">Refresh</button></h2>
     <div style="overflow-x:auto">
       <table>
         <thead><tr><th>Name</th><th>Type</th><th>Party</th><th>Last scanned</th><th>Pass link</th><th></th></tr></thead>
@@ -940,6 +1014,9 @@
   </div>
 </div>
 
+</div>
+</div><!-- /shell -->
+
 <script>
 // ── API ────────────────────────────────────────────────────────────────────
 const api = {
@@ -992,8 +1069,8 @@ function renderPoolSwitcher() {
 }
 function rerenderActive() {
   const active = document.querySelector('.page.active');
-  const name = active ? active.id.replace('page-', '') : 'chemicals';
-  ({ chemicals:renderChemicals, schedule:renderSchedule, timeclock:renderTimeclock,
+  const name = active ? active.id.replace('page-', '') : 'today';
+  ({ today:renderToday, chemicals:renderChemicals, schedule:renderSchedule, timeclock:renderTimeclock,
      employees:renderEmployees, board:renderBoard, reports:renderReports, pools:renderPools,
      menu:renderMenu, layout:renderLayout, sales:renderSales,
      kitchen:renderKitchen, passes:renderPasses }[name] || (()=>{}))();
@@ -1043,15 +1120,52 @@ function updateClock() {
 setInterval(updateClock, 1000); updateClock();
 
 // ── Nav ────────────────────────────────────────────────────────────────────
-function showPage(name, btn) {
+function toggleMenu(open) {
+  const on = document.body.classList.toggle('menu-open', open);
+  document.getElementById('menu-btn').setAttribute('aria-expanded', on);
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleMenu(false); });
+
+// What a manager wants to know on walking in, and a way to act on each thing.
+function renderToday() {
+  const $ = id => document.getElementById(id), day = today();
+  const line = (main, side = '') => `<div class="tline"><span>${main}</span><span class="side">${side}</span></div>`;
+  const none = t => `<p class="none">${t}</p>`;
+  const inNow = (DB.punches || []).filter(p => inPool(p) && p.date === day && !p.out);
+  $('today-in').innerHTML = inNow.length ? inNow.map(p => line(escK(p.empName), 'since ' + fmtTime(p.in))).join('') : none('Nobody is clocked in.');
+  const shifts = (DB.shifts || []).filter(s => inPool(s) && s.date === day).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+  $('today-shifts').innerHTML = shifts.length ? shifts.map(s => line(`${escK(s.empName)}<small>${escK(s.role || '')}</small>`, `${fmtTime(s.start)} to ${fmtTime(s.end)}`)).join('') : none('No shifts today.');
+  const t = (DB.chemicals || []).filter(inPool).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))[0];
+  $('today-water').innerHTML = t ? line('Last test', fmt(t.date, t.time)) + line('Free chlorine', `${t.cl} ppm`) + line('pH', t.ph) + line('Result', badge(t.status)) : none('No water tests yet.');
+  const orders = (DB.orders || []).filter(o => inPool(o) && o.date === day && o.status !== 'void');
+  const making = orders.filter(o => o.kitchen && o.kitchen !== 'served').length, owed = orders.filter(o => o.status === 'open').length;
+  $('today-food').innerHTML = line('Orders being made', making) + line('Waiting to be paid', owed)
+    + line('Sold today', money(orders.filter(o => o.status === 'paid').reduce((n, o) => n + (o.total || 0), 0)))
+    + line('Customer bar ordering', (activePool() || {}).bar_open ? 'Open' : 'Closed');
+
+  const alerts = [];
+  const asks = (DB.shift_requests || []).filter(r => inPool(r) && r.status === 'pending').length;
+  if (asks) alerts.push([`${asks} shift request${asks === 1 ? ' needs' : 's need'} an answer`, 'Review', "showPage('schedule')"]);
+  if (t && t.status === 'fail') alerts.push(['The last water test was out of range', 'See tests', "showPage('chemicals')"]);
+  const low = (DB.inventory || []).filter(i => inPool(i) && i.qty <= (i.low || 0));
+  if (low.length) alerts.push([`Running low: ${low.slice(0, 4).map(i => escK(i.name)).join(', ')}${low.length > 4 ? ` and ${low.length - 4} more` : ''}`, 'Open stock', "location.href='bar-stock.html'"]);
+  $('today-alerts').innerHTML = alerts.map(a => `<div class="alert"><span>${a[0]}</span><button class="btn" onclick="${a[2]}">${a[1]}</button></div>`).join('');
+}
+
+function showPage(name) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
   document.getElementById('page-'+name).classList.add('active');
-  if (btn) {
-    btn.classList.add('active');
-    // With ten tabs the nav can scroll — keep the one you just picked visible
-    btn.scrollIntoView({ block:'nearest', inline:'nearest' });
-  }
+  document.querySelectorAll('#side nav button').forEach(b => {
+    const on = b.dataset.page === name;
+    b.classList.toggle('active', on);
+    if (on) { b.setAttribute('aria-current', 'page'); document.getElementById('page-title').textContent = b.textContent; }
+    else b.removeAttribute('aria-current');
+  });
+  toggleMenu(false);
+  window.scrollTo(0, 0);
+  // Keeps your place when the page reloads
+  history.replaceState(null, '', name === 'today' ? location.pathname + location.search : '#' + name);
+  if (name==='today') renderToday();
   if (name==='chemicals') renderChemicals();
   if (name==='schedule') renderSchedule();
   if (name==='timeclock') renderTimeclock();
@@ -1137,7 +1251,7 @@ function renderPools() {
   if (!el) return;
   const pools = DB.pools || [];
   if (!pools.length) { el.innerHTML = '<p class="empty">No pools yet. Add one above.</p>'; return; }
-  const statusCfg = { open:{t:'🟢 Open',c:'var(--green)'}, limited:{t:'🟡 Limited',c:'var(--yellow)'}, closed:{t:'🔴 Closed',c:'var(--red)'} };
+  const statusCfg = { open:{t:'Open',c:'var(--green)'}, limited:{t:'Limited',c:'var(--yellow)'}, closed:{t:'Closed',c:'var(--red)'} };
   el.innerHTML = pools.map(p => {
     const staff = DB.employees.filter(e => (e.poolIds || []).map(Number).includes(Number(p.id)));
     const shifts = DB.shifts.filter(s => Number(s.poolId) === Number(p.id));
@@ -1149,24 +1263,24 @@ function renderPools() {
           <div style="font-weight:700;font-size:1rem;color:var(--blue-dark)">
             ${p.name} ${isActive ? '<span class="badge" style="background:var(--blue);color:#fff;font-size:.65rem">ACTIVE</span>' : ''}
           </div>
-          ${p.address ? `<div style="font-size:.8rem;color:var(--muted);margin-top:2px">📍 ${p.address}</div>` : ''}
+          ${p.address ? `<div style="font-size:.8rem;color:var(--muted);margin-top:2px">${p.address}</div>` : ''}
           <div style="font-size:.78rem;color:var(--muted);margin-top:6px">
-            👥 ${staff.length} staff · 📅 ${shifts.length} shifts · <span style="color:${sc.c};font-weight:600">${sc.t}</span>
+            ${staff.length} staff · ${shifts.length} shifts · <span style="color:${sc.c};font-weight:600">${sc.t}</span>
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
           ${!isActive ? `<button class="btn btn-sm btn-primary" onclick="switchPool(${p.id})">Switch to this pool</button>` : ''}
           <div style="display:flex;gap:5px">
-            <button class="btn btn-sm" style="background:#f1f5f9" onclick="renamePool(${p.id})">✎ Edit</button>
+            <button class="btn btn-sm" style="background:#f1f5f9" onclick="renamePool(${p.id})">Edit</button>
             <button class="btn btn-danger btn-sm" onclick="deletePool(${p.id})">Delete</button>
           </div>
         </div>
       </div>
       <div style="display:flex;gap:6px;margin-top:10px">
         <span style="font-size:.72rem;color:var(--muted);align-self:center">Status:</span>
-        <button class="btn btn-sm" style="background:${p.status==='open'?'var(--green)':'#f1f5f9'};color:${p.status==='open'?'#fff':'#000'}" onclick="setPoolStatusFor(${p.id},'open')">🟢 Open</button>
-        <button class="btn btn-sm" style="background:${p.status==='limited'?'var(--yellow)':'#f1f5f9'};color:${p.status==='limited'?'#fff':'#000'}" onclick="setPoolStatusFor(${p.id},'limited')">🟡 Limited</button>
-        <button class="btn btn-sm" style="background:${p.status==='closed'?'var(--red)':'#f1f5f9'};color:${p.status==='closed'?'#fff':'#000'}" onclick="setPoolStatusFor(${p.id},'closed')">🔴 Closed</button>
+        <button class="btn btn-sm" style="background:${p.status==='open'?'var(--green)':'#f1f5f9'};color:${p.status==='open'?'#fff':'#000'}" onclick="setPoolStatusFor(${p.id},'open')">Open</button>
+        <button class="btn btn-sm" style="background:${p.status==='limited'?'var(--yellow)':'#f1f5f9'};color:${p.status==='limited'?'#fff':'#000'}" onclick="setPoolStatusFor(${p.id},'limited')">Limited</button>
+        <button class="btn btn-sm" style="background:${p.status==='closed'?'var(--red)':'#f1f5f9'};color:${p.status==='closed'?'#fff':'#000'}" onclick="setPoolStatusFor(${p.id},'closed')">Closed</button>
       </div>
     </div>`;
   }).join('');
@@ -1215,16 +1329,16 @@ function renderEmployees() {
       </td>
       <td>${e.phone||'—'}</td>
       <td>${e.has_password
-        ? '<span style="color:#166534;font-weight:600">🔒 Set</span>'
-        : '<span style="color:var(--muted)">🔓 None</span>'}</td>
+        ? '<span style="color:#166534;font-weight:600">Set</span>'
+        : '<span style="color:var(--muted)">None</span>'}</td>
       <td>${poolChips}
-        <button class="btn btn-sm" style="background:#f1f5f9;margin-left:2px;padding:3px 7px" onclick="openEmpPools(${e.id},'${e.name.replace(/'/g,"\\'")}')">✎</button></td>
+        <button class="btn btn-sm" style="background:#f1f5f9;margin-left:2px;padding:3px 7px" onclick="openEmpPools(${e.id},'${e.name.replace(/'/g,"\\'")}')">Change</button></td>
       <td style="white-space:nowrap">
         <button class="btn btn-sm btn-primary" onclick="openPwModal(${e.id},'${e.name.replace(/'/g,"\\'")}')">Set Password</button>
         <button class="btn btn-danger" onclick="deleteEmployee(${e.id})">Remove</button>
       </td>
     </tr>`;
-  }).join('') : `<tr><td colspan="6" class="empty">No staff assigned to this pool yet. Add one above, or assign existing staff from another pool using the ✎ button.</td></tr>`;
+  }).join('') : `<tr><td colspan="6" class="empty">No staff assigned to this pool yet. Add one above, or assign existing staff from another pool using the Change button.</td></tr>`;
 }
 
 // ── Employee → Pool assignment ──────────────────────────────────────────────
@@ -1272,7 +1386,7 @@ async function saveEmpPassword() {
   closePwModal();
   await refresh();
   renderEmployees();
-  alert(pw ? '✅ Password saved.' : '🔓 Password removed.');
+  alert(pw ? 'Password saved.' : 'Password removed.');
 }
 function refreshEmpSelects() {
   const opts = poolEmployees().map(e => `<option value="${e.id}">${e.name}</option>`).join('');
@@ -1340,7 +1454,7 @@ async function renderChemicals() {
       <td>${r.ccl!=null?r.ccl:'—'}</td>
       <td>${r.by||'—'}</td>
       <td>${badge(r.status)}</td>
-      <td><button class="btn btn-danger" onclick="deleteChemLog(${r.id})">✕</button></td>
+      <td><button class="btn btn-danger" onclick="deleteChemLog(${r.id})">Delete</button></td>
     </tr>`).join('') : `<tr><td colspan="8" class="empty">No readings yet.</td></tr>`;
 }
 
@@ -1393,7 +1507,7 @@ async function addShift() {
   await refresh();
   renderSchedule();
   const r = document.getElementById('sched-add-result');
-  if (r) { r.style.color = 'var(--green)'; r.textContent = `✅ Added ${res.count} shift${res.count !== 1 ? 's' : ''} for ${emp?.name || ''}.`; }
+  if (r) { r.style.color = 'var(--green)'; r.textContent = `Added ${res.count} shift${res.count !== 1 ? 's' : ''} for ${emp?.name || ''}.`; }
 }
 async function deleteShift(id) {
   await api.post('/api/shift/delete', { id });
@@ -1442,7 +1556,7 @@ async function renderSchedule() {
           return `<div style="background:${c.bg};color:${c.fg};border-left:3px solid ${c.border};border-radius:4px;padding:3px 7px;font-size:.75rem;font-weight:600;margin-bottom:3px">
             <div>${fmtTime(s.start)}–${fmtTime(s.end)}</div>
             <div style="font-size:.68rem;opacity:.85;margin-bottom:1px">${s.role}</div>
-            <button style="background:none;border:none;cursor:pointer;color:#dc2626;font-size:.62rem;padding:0" onclick="deleteShift(${s.id})">✕ remove</button>
+            <button style="background:none;border:none;cursor:pointer;color:#dc2626;font-size:.62rem;padding:0" onclick="deleteShift(${s.id})">remove</button>
           </div>`;
         }).join('');
       } else {
@@ -1451,7 +1565,7 @@ async function renderSchedule() {
       if (dayOffReqs.length) {
         const approved = dayOffReqs.some(r => r.status==='approved');
         content += `<div style="margin-top:3px;background:${approved?'#fee2e2':'#fef9c3'};color:${approved?'#991b1b':'#713f12'};border-radius:4px;padding:2px 6px;font-size:.68rem;font-weight:700">
-          ${approved ? '🚫 Day Off' : '⏳ Day Off Req'}
+          ${approved ? 'Day Off' : 'Day Off Req'}
         </div>`;
       }
       return `<td style="${isToday?'background:#f0f9ff;':''} vertical-align:top;padding:6px 5px">${content}</td>`;
@@ -1487,7 +1601,7 @@ function renderRequests() {
     return `<div style="padding:10px 0;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap">
       <div style="flex:1;min-width:180px">
         <div style="font-weight:700;font-size:.9rem;margin-bottom:3px">
-          ${r.type==='shift'?'📅':'🚫'} <strong>${r.empName}</strong>
+          ${r.type==='shift'?'':''} <strong>${r.empName}</strong>
           <span style="font-weight:400;color:var(--muted)">— ${r.type==='shift'?'Shift Request':'Day Off'}</span>
         </div>
         <div style="font-size:.82rem;color:var(--muted)">
@@ -1502,10 +1616,10 @@ function renderRequests() {
       <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;flex-wrap:wrap">
         ${statusBadge}
         ${r.status==='pending' ? `
-          <button class="btn btn-sm btn-success" onclick="approveRequest(${r.id})">✓ Approve</button>
-          <button class="btn btn-sm btn-danger" onclick="denyRequest(${r.id})">✕ Deny</button>
+          <button class="btn btn-sm btn-success" onclick="approveRequest(${r.id})">Approve</button>
+          <button class="btn btn-sm btn-danger" onclick="denyRequest(${r.id})">Deny</button>
         ` : ''}
-        <button class="btn btn-sm" style="background:#f1f5f9;padding:5px 8px" onclick="deleteRequest(${r.id})" title="Remove">🗑</button>
+        <button class="btn btn-sm" style="background:#f1f5f9;padding:5px 8px" onclick="deleteRequest(${r.id})" >Remove</button>
       </div>
     </div>`;
   }).join('');
@@ -1580,11 +1694,11 @@ async function renderTimeclock() {
     return `<div style="padding:12px 0;border-bottom:1px solid var(--border)">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
         <strong>${p.empName}</strong>
-        ${allFlags.length ? `<span class="badge badge-warn">⚠️ ${allFlags.length} flag${allFlags.length>1?'s':''}</span>` : '<span class="badge badge-pass">Clean</span>'}
+        ${allFlags.length ? `<span class="badge badge-warn">${allFlags.length} flag${allFlags.length>1?'s':''}</span>` : '<span class="badge badge-pass">Clean</span>'}
       </div>
       ${allFlags.length ? `<ul style="font-size:.8rem;color:#92400e;background:#fef3c7;border-radius:6px;padding:8px 8px 8px 24px;margin-bottom:8px">${allFlags.map(f=>`<li>${f}</li>`).join('')}</ul>` : ''}
       ${Object.keys(ciA).length ? `<details style="font-size:.8rem;margin-bottom:6px"><summary style="cursor:pointer;color:var(--blue)">Clock-in answers</summary><div style="margin-top:6px;padding:8px;background:#f8fafc;border-radius:6px">${Object.entries(ciA).filter(([k])=>k!=='ci_notes').map(([k,v])=>`<div><strong>${k.replace(/_/g,' ')}:</strong> ${v}</div>`).join('')}${ciA.ci_notes?`<div style="margin-top:4px"><em>"${ciA.ci_notes}"</em></div>`:''}</div></details>` : ''}
-      ${Object.keys(coA).length ? `<details style="font-size:.8rem;margin-bottom:6px"><summary style="cursor:pointer;color:var(--blue)">Clock-out checklist</summary><div style="margin-top:6px;padding:8px;background:#f8fafc;border-radius:6px">${Object.entries(coA).filter(([k])=>k!=='co_notes').map(([k,v])=>`<div>${v?'✅':'❌'} ${k.replace(/_/g,' ')}</div>`).join('')}${coA.co_notes?`<div style="margin-top:4px"><em>"${coA.co_notes}"</em></div>`:''}</div></details>` : ''}
+      ${Object.keys(coA).length ? `<details style="font-size:.8rem;margin-bottom:6px"><summary style="cursor:pointer;color:var(--blue)">Clock-out checklist</summary><div style="margin-top:6px;padding:8px;background:#f8fafc;border-radius:6px">${Object.entries(coA).filter(([k])=>k!=='co_notes').map(([k,v])=>`<div>${v?'':''} ${k.replace(/_/g,' ')}</div>`).join('')}${coA.co_notes?`<div style="margin-top:4px"><em>"${coA.co_notes}"</em></div>`:''}</div></details>` : ''}
       ${photo ? `<details style="font-size:.8rem"><summary style="cursor:pointer;color:var(--blue)">Clock-out photo</summary><img src="photos/${photo}" style="width:100%;max-width:320px;border-radius:8px;margin-top:6px"/></details>` : ''}
     </div>`;
   }).join('') : `<p class="empty">No shifts today yet.</p>`;
@@ -1593,7 +1707,7 @@ async function renderTimeclock() {
   const activeBreakIds = new Set((DB.breaks||[]).filter(b=>inPool(b)&&b.status==='active').map(b=>String(b.empId)));
   const onsite = todayP.filter(p=>!p.out);
   document.getElementById('tc-onsite').innerHTML = onsite.length ?
-    onsite.map(p=>`<div class="clock-status" style="margin:6px 0"><span class="dot dot-in"></span> <strong>${p.empName}</strong> — in since ${fmtTime(p.in)}${activeBreakIds.has(String(p.empId))?' <span class="badge badge-warn">☕ on break</span>':''}</div>`).join('') :
+    onsite.map(p=>`<div class="clock-status" style="margin:6px 0"><span class="dot dot-in"></span> <strong>${p.empName}</strong> — in since ${fmtTime(p.in)}${activeBreakIds.has(String(p.empId))?' <span class="badge badge-warn">on break</span>':''}</div>`).join('') :
     `<p style="color:var(--muted);font-size:.9rem">No one currently on site.</p>`;
 
   renderBreaks();
@@ -1631,8 +1745,8 @@ function renderBreaks() {
     .sort((a,b) => (a.start||'').localeCompare(b.start||''));
   if (!todays.length) { el.innerHTML = '<p class="empty" style="padding:14px">No breaks scheduled today.</p>'; return; }
   const statusBadge = b =>
-    b.status==='active'    ? `<span class="badge badge-warn">☕ On break since ${fmtTime(b.startedAt)}</span>` :
-    b.status==='completed' ? `<span class="badge badge-pass">✓ Taken${b.actualMinutes!=null?` · ${b.actualMinutes} min`:''}</span>` :
+    b.status==='active'    ? `<span class="badge badge-warn">On break since ${fmtTime(b.startedAt)}</span>` :
+    b.status==='completed' ? `<span class="badge badge-pass">Taken${b.actualMinutes!=null?` · ${b.actualMinutes} min`:''}</span>` :
                              `<span class="badge" style="background:#e0e7ff;color:#3730a3">Scheduled</span>`;
   el.innerHTML = `<table><thead><tr><th>Employee</th><th>When</th><th>Length</th><th>Status</th><th></th></tr></thead><tbody>${
     todays.map(b => `<tr>
@@ -1640,7 +1754,7 @@ function renderBreaks() {
       <td>${b.start ? fmtTime(b.start) : '<span style="color:var(--muted)">Anytime</span>'}</td>
       <td>${b.duration} min</td>
       <td>${statusBadge(b)}</td>
-      <td><button class="btn btn-danger" onclick="deleteBreak(${b.id})">✕</button></td>
+      <td><button class="btn btn-danger" onclick="deleteBreak(${b.id})">Delete</button></td>
     </tr>`).join('')
   }</tbody></table>`;
 }
@@ -1660,30 +1774,30 @@ async function renderBoard() {
   const tgt = document.getElementById('notif-target');
   if (tgt) {
     const staff = poolEmployees();
-    tgt.innerHTML = `<option value="all">👥 All staff (${staff.length})</option>` +
+    tgt.innerHTML = `<option value="all">All staff (${staff.length})</option>` +
       staff.map(e => `<option value="${e.id}">${e.name}</option>`).join('');
   }
-  const typeIcons = { procedure:'📄', contact:'📞', link:'🔗', info:'ℹ️', schedule:'📅' };
+  const typeIcons = { procedure:'', contact:'', link:'', info:'', schedule:'' };
   const anns = (DB.announcements || []).filter(inPool);
   document.getElementById('mgmt-announcements').innerHTML = anns.length ? anns.map(a => `
     <div style="padding:10px 0;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;gap:10px">
       <div style="flex:1">
-        <div style="font-weight:700;font-size:.9rem">${a.priority==='urgent'?'🚨 ':a.priority==='warn'?'⚠️ ':'ℹ️ '}${a.title}</div>
+        <div style="font-weight:700;font-size:.9rem">${a.priority==='urgent'?'Urgent: ':a.priority==='warn'?'Warning: ':''}${a.title}</div>
         <div style="font-size:.82rem;color:var(--muted);margin:3px 0">${a.posted||''}</div>
         <div style="font-size:.85rem">${a.body}</div>
       </div>
-      <button class="btn btn-danger" onclick="deleteAnnouncement(${a.id})">✕</button>
+      <button class="btn btn-danger" onclick="deleteAnnouncement(${a.id})">Delete</button>
     </div>`).join('') : '<p class="empty">No announcements posted.</p>';
   const res = (DB.resources || []).filter(inPool);
   document.getElementById('mgmt-resources').innerHTML = res.length ? res.map(r => `
     <div style="padding:10px 0;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px">
-      <span style="font-size:1.2rem">${typeIcons[r.type]||'📌'}</span>
+      <span style="font-size:1.2rem">${typeIcons[r.type]||''}</span>
       <div style="flex:1">
         <div style="font-weight:700;font-size:.88rem">${r.title}</div>
         ${r.desc?`<div style="font-size:.78rem;color:var(--muted)">${r.desc}</div>`:''}
         ${r.url?`<div style="font-size:.75rem;color:var(--blue)">${r.url}</div>`:''}
       </div>
-      <button class="btn btn-danger" onclick="deleteResource(${r.id})">✕</button>
+      <button class="btn btn-danger" onclick="deleteResource(${r.id})">Delete</button>
     </div>`).join('') : '<p class="empty">No resources added.</p>';
 }
 async function setPoolStatus(s) {
@@ -1704,7 +1818,7 @@ async function sendNotification() {
     document.getElementById('notif-title').value = '';
     document.getElementById('notif-msg').value = '';
     resEl.style.color = 'var(--green)';
-    resEl.textContent = `✅ Sent to ${res.sent} ${res.sent === 1 ? 'person' : 'people'}.`;
+    resEl.textContent = `Sent to ${res.sent} ${res.sent === 1 ? 'person' : 'people'}.`;
     setTimeout(() => { resEl.textContent = ''; }, 4000);
   } else {
     resEl.style.color = 'var(--red)';
@@ -1810,31 +1924,30 @@ async function renderMenu() {
   document.getElementById('menu-list').innerHTML = cats.length ? cats.map(c =>
     `<div class="menu-cat-h">${PD.esc(c)}</div>` + byCat[c].map(m => `
       <div class="mrow ${m.active === false ? 'off' : ''}">
-        <div class="em">${m.emoji || '🍽️'}</div>
         <div class="nm">
           <b>${PD.esc(m.name)}</b>${m.active === false ? ' <span class="badge badge-warn">HIDDEN</span>' : ''}
           <div>${m.taxable === false ? 'No sales tax' : 'Taxable'}${m.desc ? ' · ' + PD.esc(m.desc) : ''}</div>
         </div>
-        <div class="pr" ${m.price ? '' : 'style="color:var(--red)"'}>${money(m.price)}${m.price ? '' : ' ⚠️'}</div>
+        <div class="pr" ${m.price ? '' : 'style="color:var(--red)"'}>${money(m.price)}${m.price ? '' : ' (no price)'}</div>
         <button class="btn btn-sm btn-primary" onclick="editMenuItem(${m.id})">Edit</button>
         <button class="btn btn-danger" onclick="deleteMenuItem(${m.id})">Delete</button>
       </div>`).join('')).join('')
     : '<p class="empty">No menu items yet. Add one above, or load a starter menu below.</p>';
 
   document.getElementById('menu-seed').innerHTML = items.length ? '' :
-    `<button class="btn btn-primary" onclick="seedMenu()">🍔 Load a starter menu (20 common items)</button>`;
+    `<button class="btn btn-primary" onclick="seedMenu()">Load a starter menu (20 common items)</button>`;
 
   const free = items.filter(m => !m.price && m.active !== false);
   document.getElementById('menu-free-warn').innerHTML = free.length
     ? `<div class="dirty-note" style="background:var(--red-light);color:#991b1b">
-         ⚠️ ${free.length} item${free.length === 1 ? '' : 's'} on the live menu have no price and will ring up as
+         ${free.length} item${free.length === 1 ? '' : 's'} on the live menu have no price and will ring up as
          <strong>$0.00</strong>: ${free.map(m => PD.esc(m.name)).join(', ')}.
          Staff and guests can order ${free.length === 1 ? 'it' : 'them'} for free until you set a price.</div>`
     : '';
 }
 
 function resetMenuForm() {
-  ['mi-id','mi-emoji','mi-name','mi-price','mi-cat','mi-desc'].forEach(i => document.getElementById(i).value = '');
+  ['mi-id','mi-name','mi-price','mi-cat','mi-desc'].forEach(i => document.getElementById(i).value = '');
   document.getElementById('mi-taxable').checked = true;
   document.getElementById('mi-active').checked = true;
   document.getElementById('menu-form-title').textContent = 'Add Menu Item';
@@ -1845,7 +1958,6 @@ function editMenuItem(id) {
   const m = mgrMenu().find(x => x.id === id);
   if (!m) return;
   document.getElementById('mi-id').value = m.id;
-  document.getElementById('mi-emoji').value = m.emoji || '';
   document.getElementById('mi-name').value = m.name;
   document.getElementById('mi-price').value = (m.price / 100).toFixed(2);
   document.getElementById('mi-cat').value = m.category || '';
@@ -1861,7 +1973,7 @@ async function saveMenuItem() {
   const v = i => document.getElementById(i).value;
   const body = {
     name: v('mi-name').trim(), price: v('mi-price'), category: v('mi-cat').trim() || 'General',
-    emoji: v('mi-emoji').trim(), desc: v('mi-desc').trim(),
+    desc: v('mi-desc').trim(),
     taxable: document.getElementById('mi-taxable').checked,
     active: document.getElementById('mi-active').checked,
   };
@@ -1903,14 +2015,14 @@ async function renderLayout() {
   // Don't blow away unsaved edits when another render is triggered
   if (!mgrEditor || !mgrDirty) {
     document.getElementById('seat-tools').innerHTML = PD.SEAT_ORDER.map(t =>
-      `<button class="seat-tool" onclick="mgrEditor.addSeat('${t}')">${PD.SEAT_META[t].emoji} ${PD.SEAT_META[t].label}</button>`).join('');
+      `<button class="seat-tool" onclick="mgrEditor.addSeat('${t}')">${PD.SEAT_META[t].label}</button>`).join('');
     mgrEditor = new PD.LayoutEditor(document.getElementById('layout-canvas'), mgrLayout(), {
       onSelect: renderMgrSel,
       onDirty: () => {
         mgrDirty = true;
         document.getElementById('layout-save').disabled = false;
         document.getElementById('layout-dirty').innerHTML =
-          '<div class="dirty-note">⚠️ Unsaved changes — staff still see the last saved layout until you save.</div>';
+          '<div class="dirty-note">Unsaved changes — staff still see the last saved layout until you save.</div>';
       },
     });
     renderMgrSel(null);
@@ -1931,7 +2043,7 @@ function renderMgrSel(sel) {
   const it = sel.item;
   if (sel.kind === 'seat') {
     const m = PD.meta(it.type);
-    el.innerHTML = `<div class="sel-panel"><h4>${m.emoji} Selected ${m.label}</h4>
+    el.innerHTML = `<div class="sel-panel"><h4>Selected ${m.label}</h4>
       <div class="form-row">
         <div class="form-group"><label>Chair label</label>
           <input value="${PD.esc(it.label || '')}" oninput="mgrEditor.update('seat',${it.id},{label:this.value})" /></div>
@@ -1939,13 +2051,13 @@ function renderMgrSel(sel) {
           <input type="number" min="1" max="12" value="${it.cap || 1}" oninput="mgrEditor.update('seat',${it.id},{cap:Number(this.value)||1})" /></div>
         <div class="form-group" style="flex:0"><label>&nbsp;</label>
           <div style="display:flex;gap:8px">
-            <button class="btn btn-sm" style="background:#f3f4f6" onclick="mgrEditor.update('seat',${it.id},{rot:((${it.rot || 0})+45)%360})">🔄 Rotate</button>
-            <button class="btn btn-sm" style="background:#f3f4f6" onclick="mgrEditor.duplicate('seat',${it.id})">📋 Duplicate</button>
+            <button class="btn btn-sm" style="background:#f3f4f6" onclick="mgrEditor.update('seat',${it.id},{rot:((${it.rot || 0})+45)%360})">Rotate</button>
+            <button class="btn btn-sm" style="background:#f3f4f6" onclick="mgrEditor.duplicate('seat',${it.id})">Duplicate</button>
             <button class="btn btn-danger" onclick="mgrEditor.remove('seat',${it.id})">Delete</button>
           </div></div>
       </div></div>`;
   } else {
-    el.innerHTML = `<div class="sel-panel"><h4>🏷️ Selected zone</h4>
+    el.innerHTML = `<div class="sel-panel"><h4>Selected zone</h4>
       <div class="form-row">
         <div class="form-group"><label>Zone name</label>
           <input value="${PD.esc(it.name || '')}" oninput="mgrEditor.update('zone',${it.id},{name:this.value})" /></div>
@@ -1954,7 +2066,7 @@ function renderMgrSel(sel) {
             `<div class="swatch" style="background:${c2}" onclick="mgrEditor.update('zone',${it.id},{color:'${c2}'})"></div>`).join('')}</div></div>
         <div class="form-group" style="flex:0"><label>&nbsp;</label>
           <div style="display:flex;gap:8px">
-            <button class="btn btn-sm" style="background:#f3f4f6" onclick="mgrEditor.update('zone',${it.id},{shape:'${it.shape === 'pool' ? 'rect' : 'pool'}'})">${it.shape === 'pool' ? '🏷️ Make zone' : '🏊 Make pool'}</button>
+            <button class="btn btn-sm" style="background:#f3f4f6" onclick="mgrEditor.update('zone',${it.id},{shape:'${it.shape === 'pool' ? 'rect' : 'pool'}'})">${it.shape === 'pool' ? 'Make zone' : 'Make pool'}</button>
             <button class="btn btn-danger" onclick="mgrEditor.remove('zone',${it.id})">Delete</button>
           </div></div>
       </div>
@@ -2114,7 +2226,7 @@ async function renderSales() {
   document.getElementById('sales-payments').innerHTML = Object.keys(mix).length
     ? Object.entries(mix).sort((a, b) => b[1].amt - a[1].amt).map(([k, v]) => `
       <tr>
-        <td><span class="pay-pill ${k}">${PD.PAYMENTS[k]?.emoji || ''} ${PD.PAYMENTS[k]?.label || k}</span></td>
+        <td><span class="pay-pill ${k}">${PD.PAYMENTS[k]?.label || k}</span></td>
         <td>${v.n}</td>
         <td class="money">${money(v.amt)}${k === 'comp' ? ' <span class="range-hint">(not revenue)</span>' : ''}</td>
         <td><div class="bar-track"><div class="bar-fill" style="width:${v.amt / mixMax * 100}%"></div></div></td>
@@ -2140,7 +2252,7 @@ async function renderSales() {
   const tabs = (DB.orders || []).filter(o => Number(o.poolId) === Number(activePoolId) && o.status === 'open');
   document.getElementById('sales-tabs').innerHTML = tabs.length ? tabs.map(o => `
     <tr>
-      <td>${o.seatLabel ? '🪑 ' + PD.esc(o.seatLabel) : '🧾 Ticket'}${o.guestName ? ' · ' + PD.esc(o.guestName) : ''}</td>
+      <td>${o.seatLabel ? '' + PD.esc(o.seatLabel) : 'Ticket'}${o.guestName ? ' · ' + PD.esc(o.guestName) : ''}</td>
       <td>${PD.esc(o.created)}</td>
       <td>${o.items.map(li => `${li.qty}× ${PD.esc(li.name)}`).join(', ')}</td>
       <td class="money">${money(o.subtotal + o.tax)}</td>
@@ -2241,9 +2353,9 @@ function renderSquareSetup() {
   } else if (!https) {
     // Square will not call back to a plain-http address, so this would fail on
     // the deck even though the settings look right.
-    el.innerHTML = `<span style="color:var(--yellow)">⚠️ Linked, but this dashboard is on http. Square only calls back to an https address — use the public URL, not the pool's LAN address.</span>`;
+    el.innerHTML = `<span style="color:var(--yellow)">Linked, but this dashboard is on http. Square only calls back to an https address — use the public URL, not the pool's LAN address.</span>`;
   } else {
-    el.innerHTML = `<span style="color:var(--green)">✓ Linked. Waiters with Square Point of Sale on their phone can charge cards.</span>`;
+    el.innerHTML = `<span style="color:var(--green)">Linked. Waiters with Square Point of Sale on their phone can charge cards.</span>`;
   }
 }
 
@@ -2382,7 +2494,7 @@ async function renderBackups() {
   document.getElementById('backup-warn').innerHTML = d.ephemeral
     ? `<div style="background:#fee2e2;color:#991b1b;border-radius:8px;padding:11px 13px;
          font-size:.84rem;font-weight:700;margin-bottom:12px">
-         ⚠️ These backups are on the same temporary disk as the data, so a deploy erases
+         These backups are on the same temporary disk as the data, so a deploy erases
          them too. Attach a volume first — then they mean something.</div>` : '';
 
   const kb = n => (n / 1024).toFixed(1) + ' KB';
@@ -2428,7 +2540,7 @@ function showStorageWarning(msg) {
   bar.style.cssText = 'position:sticky;top:0;z-index:300;background:#7f1d1d;color:#fff;'
     + 'padding:12px 16px;font-size:.86rem;line-height:1.5;font-weight:600;'
     + 'box-shadow:0 2px 8px rgba(0,0,0,.3)';
-  bar.innerHTML = '<b>⚠️ Nothing here is being saved permanently.</b> '
+  bar.innerHTML = '<b>Nothing here is being saved permanently.</b> '
     + escK(msg)
     + ' <span style="opacity:.85">To fix: in Railway, right-click this service → '
     + '<b>Attach Volume</b> → mount path <code>/data</code>.</span>';
@@ -2465,7 +2577,7 @@ async function issuePass() {
   const url = passUrl(res.pass.code);
   document.getElementById('pass-new').innerHTML = `
     <div style="background:#eff6ff;border:1px solid var(--blue-light);border-radius:10px;padding:14px;margin-top:6px">
-      <div style="font-weight:700;color:var(--blue-dark);margin-bottom:6px">✓ Pass issued for ${escK(res.pass.name)}</div>
+      <div style="font-weight:700;color:var(--blue-dark);margin-bottom:6px">Pass issued for ${escK(res.pass.name)}</div>
       <p style="font-size:.83rem;color:var(--muted);margin-bottom:8px">Send them this link. They can keep it open, screenshot it, or add it to Apple Wallet.</p>
       <div class="qr-url">${escK(url)}</div>
       <a class="btn btn-sm btn-primary" href="${url}" target="_blank" style="display:inline-block;margin-top:8px;text-decoration:none">Open the pass</a>
@@ -2592,7 +2704,8 @@ async function openGate() {
   document.getElementById('sched-date').value = today();
   document.getElementById('brk-date').value = today();
   await refresh();
-  renderChemicals();
+  const at = location.hash.slice(1);
+  showPage(at && document.getElementById('page-' + at) ? at : 'today');
   buildQR();
 })();
 </script>

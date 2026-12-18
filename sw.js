@@ -1,6 +1,6 @@
 // Mar-A-Lavitch Staff Service Worker
 // Enables PWA install prompts and "Add to Home Screen" on iOS/Android.
-const CACHE = 'maralavitch-v3';
+const CACHE = 'maralavitch-v4';
 
 self.addEventListener('install', e => {
   e.waitUntil(
@@ -8,6 +8,8 @@ self.addEventListener('install', e => {
       '/maralavitchstaff',
       '/worker.html',
       '/pos-shared.js',
+      '/theme.css',
+      '/logo.png',
     ])).catch(() => {})
   );
   self.skipWaiting();

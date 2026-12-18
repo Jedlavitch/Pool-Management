@@ -4,7 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <meta name="theme-color" content="#0b0f16"/>
-<title>Kitchen Display — Mar-A-Lavitch</title>
+<title>Kitchen Display — Mar A Lavitch</title>
 <style>
 /* ── Tokens ──────────────────────────────────────────────────────────────
    Built for a screen bolted to a wall in a hot snack bar: dark background,
@@ -155,6 +155,9 @@ select,.icon-btn{
   .counts{display:none;}
 }
 </style>
+<link rel="icon" href="icon-180.png"/>
+<style>header{background:#8e3b7b;border-bottom:5px solid #ffa001;flex-wrap:wrap}header .brand span,header #clock{color:#fff}
+.b-min{width:auto!important;padding:0 14px!important;font-size:.9rem!important}</style>
 </head>
 <body>
 
@@ -163,7 +166,7 @@ select,.icon-btn{
 <div id="kds-setup" style="display:none;position:fixed;inset:0;z-index:200;background:#0b0f14;
   color:#e6edf3;display:none;flex-direction:column;align-items:center;justify-content:center;
   text-align:center;padding:40px 28px;font-family:inherit">
-  <div style="font-size:3.4rem;margin-bottom:6px">🔌</div>
+  <div style="font-size:3.4rem;margin-bottom:6px"></div>
   <h1 style="font-size:1.7rem;font-weight:800;margin-bottom:10px">This screen isn't paired yet</h1>
   <p style="font-size:1rem;color:#8b949e;max-width:520px;line-height:1.6">
     It can't read the ticket feed, so no orders will appear — including the ones guests
@@ -181,15 +184,15 @@ select,.icon-btn{
 
 <header>
   <div class="dot" id="live-dot"></div>
-  <div class="brand">🍔 Kitchen Display<span id="pool-lbl"></span></div>
+  <div class="brand">Kitchen Display<span id="pool-lbl"></span></div>
   <div class="counts">
     <div class="count n"><b id="c-new">0</b><i>New</i></div>
     <div class="count c"><b id="c-cook">0</b><i>Cooking</i></div>
     <div class="count r"><b id="c-ready">0</b><i>Ready</i></div>
   </div>
   <select id="pool-sel" onchange="pickPool(this.value)"></select>
-  <button class="icon-btn" id="snd-btn" onclick="toggleSound()" title="New-order chime">🔔</button>
-  <button class="icon-btn" onclick="toggleFull()" title="Full screen">⛶</button>
+  <button class="icon-btn" id="snd-btn" onclick="toggleSound()" title="New-order chime">Sound on</button>
+  <button class="icon-btn" onclick="toggleFull()" >Full screen</button>
   <div id="clock"></div>
 </header>
 
@@ -209,7 +212,7 @@ select,.icon-btn{
 </div>
 
 <div class="gate" id="gate">
-  <h2>🍳 Kitchen Display</h2>
+  <h2>Kitchen Display</h2>
   <p>Sign this screen in once and it stays signed in for a week.</p>
   <select id="gate-who"></select>
   <input type="password" id="gate-pw" placeholder="Password" autocomplete="current-password"
@@ -287,7 +290,7 @@ function toggleSound() {
   localStorage.setItem('kds_sound', soundOn ? 'on' : 'off');
   const b = document.getElementById('snd-btn');
   b.classList.toggle('off', !soundOn);
-  b.textContent = soundOn ? '🔔' : '🔕';
+  b.textContent = soundOn ? 'Sound on' : 'Sound off';
   if (soundOn) chime();
 }
 function toggleFull() {
@@ -319,8 +322,8 @@ function heat(mins) { return mins >= LATE_MIN ? 'late' : mins >= WARN_MIN ? 'war
 // ══ Render ════════════════════════════════════════════════════════════════
 function ticket(o) {
   const mins = ageMin(o), h = heat(mins);
-  const next = { new:['preparing', STATION === 'bar' ? 'Start Making' : 'Start Cooking','b-cook'], preparing:['ready', STATION === 'bar' ? 'Ready ✓' : 'Food Up ✓','b-ready'],
-                 ready:['served','Picked Up ✓','b-ready'] }[o.kitchen];
+  const next = { new:['preparing', STATION === 'bar' ? 'Start Making' : 'Start Cooking','b-cook'], preparing:['ready', STATION === 'bar' ? 'Ready' : 'Food Up','b-ready'],
+                 ready:['served','Picked Up','b-ready'] }[o.kitchen];
   const back = { preparing:'new', ready:'preparing' }[o.kitchen];
   return `
   <div class="tk s-${o.kitchen} ${h}" data-id="${o.id}">
@@ -342,13 +345,13 @@ function ticket(o) {
             ${i.note ? `<span class="it-note">↳ ${esc(i.note)}</span>` : ''}</span>
         </div>`).join('')}
     </div>
-    ${o.alcohol && STATION !== 'kitchen' ? '<div class="tk-note">🪪 <b>Check ID</b> — 21+</div>' : ''}
-    ${o.pickup ? '<div class="tk-note">🍸 Picking up at the bar</div>' : ''}
-    ${o.kitchenNote ? `<div class="tk-note">📝 ${esc(o.kitchenNote)}</div>` : ''}
+    ${o.alcohol && STATION !== 'kitchen' ? '<div class="tk-note"><b>Check ID</b> — 21+</div>' : ''}
+    ${o.pickup ? '<div class="tk-note">Picking up at the bar</div>' : ''}
+    ${o.kitchenNote ? `<div class="tk-note">${esc(o.kitchenNote)}</div>` : ''}
     <div class="tk-actions">
-      ${back ? `<button class="b-min" onclick="bump(${o.id},'${back}')" title="Back a step">↩</button>` : ''}
+      ${back ? `<button class="b-min" onclick="bump(${o.id},'${back}')" >Back</button>` : ''}
       <button class="${next[2]}" onclick="bump(${o.id},'${next[0]}')">${next[1]}</button>
-      <button class="b-min" onclick="voidTicket(${o.id},${o.num})" title="Void ticket">✕</button>
+      <button class="b-min" onclick="voidTicket(${o.id},${o.num})" >Void</button>
     </div>
   </div>`;
 }
@@ -512,9 +515,9 @@ function clock() {
 // ══ Init ══════════════════════════════════════════════════════════════════
 if (STATION === 'bar') {
   document.title = 'Bar Display';
-  document.querySelector('#gate h2').textContent = '🍸 Bar Display';
+  document.querySelector('#gate h2').textContent = 'Bar Display';
   // Same board, a bartender's words. Only the text changes, not the markup.
-  const words = { '🍔': '🍸', 'Kitchen Display': 'Bar Display', 'Cooking': 'Making', 'Call the Waiter': 'Call the Guest' };
+  const words = { 'Kitchen Display': 'Bar Display', 'Cooking': 'Making', 'Call the Waiter': 'Call the Guest' };
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
     const n = walk.currentNode;
@@ -523,7 +526,7 @@ if (STATION === 'bar') {
   }
 }
 document.getElementById('snd-btn').classList.toggle('off', !soundOn);
-document.getElementById('snd-btn').textContent = soundOn ? '🔔' : '🔕';
+document.getElementById('snd-btn').textContent = soundOn ? 'Sound on' : 'Sound off';
 // Browsers hold audio until the screen is touched once — wake it on any tap.
 document.body.addEventListener('click', () => { if (actx && actx.state === 'suspended') actx.resume(); }, {once:true});
 clock(); setInterval(clock, 1000);

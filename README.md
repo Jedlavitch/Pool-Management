@@ -1,4 +1,4 @@
-# Mar-A-Lavitch Pool Management 🏊
+# Mar A Lavitch Pool Management
 
 Everything it takes to run a swim club, in one small Python server and two web apps —
 a desktop console for management and a phone-first PWA for the guards on deck.
@@ -15,7 +15,7 @@ Then open **http://localhost:8765**.
 | App | URL | Who it's for |
 |---|---|---|
 | **Management** | `/` or `/maralavitchmanagement` | Managers — staffing, compliance, reporting |
-| **Mar-A-Lavitch Staff** | `/maralavitchstaff` | Lifeguards on their phones (installable PWA) |
+| **Mar A Lavitch Staff** | `/maralavitchstaff` | Lifeguards on their phones (installable PWA) |
 | **Bar** | `/bar-stock` | Managers, bartenders, cashiers: stock, drinks, what moved and why |
 | **Bar orders screen** | `/kds?station=bar` | The tablet behind the bar |
 | **Customer bar ordering** | `/bar` | Guests on their own phones, no sign-in |
