@@ -27,19 +27,23 @@ if (typeof global.STARTER_DATA !== 'function') {
    file://, or an explicit ?standalone=1 — decided synchronously so the page
    never fires a request it knows will 404.
 
-   Otherwise we start out undecided and let the first /api/ call settle it:
-   the real request goes out, and only if it comes back looking like "nothing
-   is serving an API here" (connection refused, or a 404 that isn't JSON) do
-   we switch over. A live server answers normally and this file gets out
-   of the way for the rest of the session — which is what keeps it safe to
-   ship inside the production apps. */
+   Anywhere else there is a real server, and this file stays out of the way
+   for good. It must never take over on a bad response there: edits would go
+   into the browser and look saved when the club never got them. */
 const params = new URLSearchParams(global.location.search);
 const STATIC_HOST =
   params.get('standalone') === '1' ||
   global.location.protocol === 'file:' ||
   /\.github\.io$/i.test(global.location.hostname);
 
-let mode = STATIC_HOST ? 'standalone' : 'unknown';   // 'standalone' | 'live' | 'unknown'
+// These copies only look like the club's site. If the real address is known, go
+// there, so nobody enters real work into a page that can't share or keep it.
+if (STATIC_HOST && params.get('standalone') !== '1' && global.APP_URL) {
+  const page = /worker\.html/.test(global.location.pathname) ? '/maralavitchstaff' : '/maralavitchmanagement';
+  global.location.replace(global.APP_URL.replace(/\/+$/, '') + page + global.location.hash);
+}
+
+let mode = STATIC_HOST ? 'standalone' : 'live';   // 'standalone' | 'live'
 
 /* worker.html reads this to skip service-worker registration on a static
    host. It is the synchronous signal on purpose: by the time `mode` settles,
@@ -488,24 +492,12 @@ function serveLocally(path, method, init) {
 
   const handler = routes[path];
   try {
-    return handler ? handler(body) : ok();
+    // Never say ok to something that did not happen
+    return handler ? handler(body) : fail("This is only a demo copy, so nothing was saved. Use the club's own site.", 501);
   } catch (err) {
     console.error('[standalone] handler failed for', path, err);
     return fail('Request failed');
   }
-}
-
-/* Does this response mean "no API is serving this path"? A static host
-   answers /api/data with its own 404 page; a real server never does. */
-function looksServerless(res) {
-  if (res.status !== 404) return false;
-  const type = res.headers.get('Content-Type') || '';
-  return !/json/i.test(type);
-}
-
-function activateStandalone(why) {
-  mode = 'standalone';
-  console.info('[standalone] no API found (' + why + ') — serving the built-in dataset.');
 }
 
 /* ── The patch ───────────────────────────────────────────────────────────*/
@@ -517,28 +509,7 @@ global.fetch = function (input, init) {
 
   const method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
 
-  if (mode === 'standalone') return Promise.resolve(serveLocally(path, method, init));
-
-  // Undecided: let the real request answer the question.
-  return realFetch(input, init).then(res => {
-    if (!looksServerless(res)) { mode = 'live'; return res; }
-    activateStandalone('404 from ' + path);
-    return serveLocally(path, method, init);
-  }, err => {
-    // A rejected request means "couldn't reach it", which is NOT the same as
-    // "no API lives here" — a restart, a sleeping laptop or a flaky bar of
-    // wifi all land here. Latching standalone on that swapped the club's real
-    // staff for the built-in sample roster and quietly redirected every edit
-    // into localStorage, so profiles appeared to vanish and changes to them
-    // never reached the server. Only a host we already know is static may
-    // decide this way; anywhere else we stay undecided and surface the error,
-    // which the apps already handle as "offline".
-    if (STATIC_HOST) {
-      activateStandalone(err && err.message ? err.message : 'request failed');
-      return serveLocally(path, method, init);
-    }
-    throw err;
-  });
+  return Promise.resolve(serveLocally(path, method, init));
 };
 
 global.MAL_STORE = { reset: resetStore, state: () => data, mode: () => mode };

@@ -43,6 +43,8 @@ try:
         ok(f'private file refused: {f}', call('/' + f, cookie=boss)[0] == 404)
     for f in ('', 'bar', 'bar-stock', 'order', 'maralavitchstaff', 'kds', 'pos-shared.js', 'jsQR.js', 'standalone.js', 'sw.js', 'manifest.json'):
         ok(f'page served: /{f}', call('/' + f)[0] == 200)
+    req = urllib.request.Request(f'http://127.0.0.1:{PORT}/api/ip', headers={'Host': 'club.example.com', 'Cookie': boss})
+    ok('links follow the address being used', json.loads(urllib.request.urlopen(req, timeout=10).read())['base_url'] == 'https://club.example.com')
     ok('data needs sign-in', call('/api/data')[0] == 401); ok('bar stock needs sign-in', call('/api/bar')[0] == 401)
     ok('last manager cannot be deleted', call('/api/employee/delete', {'id': boss_id}, boss)[0] == 400)
     time.sleep(.01); _, r, _ = call('/api/employee', {'name': 'Guard', 'role': 'Lifeguard', 'password': 'gpw'}, boss); gid = r['employee']['id']

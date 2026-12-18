@@ -808,6 +808,14 @@ class Handler(BaseHTTPRequestHandler):
                 return d
         return None
 
+    def base_url(self):
+        """The address this visitor is really using, so links and QR codes follow
+        a custom domain instead of the one the host assigned."""
+        host = (self.headers.get('Host') or '').strip()
+        if IS_PUBLIC and re.fullmatch(r'[A-Za-z0-9.-]+\.[A-Za-z]{2,}', host):
+            return f'https://{host}'
+        return get_base_url()
+
     def current_user(self):
         """The signed-in employee, or None. Cached per request."""
         if hasattr(self, '_user_cache'):
@@ -1237,7 +1245,7 @@ class Handler(BaseHTTPRequestHandler):
                 'device': {'label': dev['label']} if dev else None,
             })
         elif p == '/api/ip':
-            self.send_json({'ip': get_local_ip(), 'host': get_mdns_host(), 'port': PORT, 'base_url': get_base_url()})
+            self.send_json({'ip': get_local_ip(), 'host': get_mdns_host(), 'port': PORT, 'base_url': self.base_url()})
         elif p.startswith('/photos/'):
             # Clock-out photos are staff records: signed-in people only, and only
             # names /api/photo writes, so "../" can't reach the rest of the disk.
