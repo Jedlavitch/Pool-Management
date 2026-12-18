@@ -2554,7 +2554,7 @@ async function restoreFrom(input) {
   const n = k => Array.isArray(club && club[k]) ? club[k].length : 0;
   if (!confirm(`Replace everything on this site with "${file.name}"?\n\n`
     + `It holds ${n('employees')} staff, ${n('menu')} menu items, ${n('shifts')} shifts and ${n('orders')} orders.\n\n`
-    + 'What is here now is backed up first. You may need to sign in again.')) return;
+    + 'What is here now is backed up first. Your own sign-in and role stay as they are.')) return;
   const res = await api.post('/api/restore', {data: club});
   if (!res.ok) return alert(res.error || 'Could not load that backup.');
   alert(`Loaded ${res.employees} staff and ${res.menu} menu items.`);

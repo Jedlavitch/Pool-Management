@@ -2078,10 +2078,26 @@ class Handler(BaseHTTPRequestHandler):
             for e in club['employees']:
                 if is_legacy_password(e.get('password')):
                     e['password'] = hash_password(e['password'])
+            # Whoever loads the file keeps their own sign-in and role. An old
+            # backup must not demote them or bring back an old password. Their
+            # record in the file keeps its id, so past hours stay attached.
+            me = self.current_user()
+            mine = None
+            if me and me['id'] != 'admin':
+                name = (me.get('name') or '').strip().lower()
+                same = [e for e in club['employees'] if (e.get('name') or '').strip().lower() == name]
+                mine = next((e for e in club['employees'] if str(e['id']) == str(me['id'])), None) \
+                    or (same[0] if len(same) == 1 else None)
+                if mine:
+                    mine.update(role=me.get('role'), password=me.get('password'))
+                else:
+                    mine = dict(me, poolIds=[p['id'] for p in club['pools']])
+                    club['employees'].append(mine)
             migrate(club)
             save_data(club)
             self.send_json({'ok': True, 'employees': len(club['employees']),
-                            'pools': len(club['pools']), 'menu': len(club['menu'])})
+                            'pools': len(club['pools']), 'menu': len(club['menu'])},
+                           session=mine['id'] if mine else None)
 
         elif p == '/api/pass/delete':
             data['passes'] = [x for x in data.get('passes', []) if x['id'] != body.get('id')]

@@ -93,6 +93,12 @@ try:
     snap = json.load(open(os.path.join(VOL, 'data.json')))
     ok('junk restore refused', call('/api/restore', {'data': {'a': 1}}, boss)[0] == 400); ok('guard cannot restore', call('/api/restore', {'data': snap}, guard)[0] == 403)
     call('/api/employee/delete', {'id': gid}, boss); s, r, _ = call('/api/restore', {'data': snap}, boss); ok('restore brings people back', s == 200 and r['employees'] == 2, r)
+    old = json.loads(json.dumps(snap)); b = next(e for e in old['employees'] if e['id'] == boss_id); b.update(id=555, role='Lifeguard', password='leaked')
+    s, r, boss = call('/api/restore', {'data': old}, boss); now = {e['id']: e for e in json.load(open(os.path.join(VOL, 'data.json')))['employees']}
+    ok('old backup cannot demote whoever loads it', s == 200 and 555 in now and boss_id not in now and now[555]['role'] == 'Manager', r)
+    ok('they stay signed in with their new password', call('/api/me', cookie=boss)[0] == 200 and call('/api/auth', {'empId': 555, 'password': 'bosspw'})[0] == 200 and call('/api/auth', {'empId': 555, 'password': 'leaked'})[0] == 401)
+    stranger = json.loads(json.dumps(snap)); stranger['employees'] = [e for e in stranger['employees'] if e['id'] != boss_id]
+    s, r, boss = call('/api/restore', {'data': stranger}, boss); ok('someone missing from the file is kept', s == 200 and r['employees'] == 2 and call('/api/me', cookie=boss)[0] == 200, r); boss_id = 555
     for i in range(10): call('/api/auth', {'empId': boss_id, 'password': 'bad'}, ip='6.6.6.6')
     ok('guessing is stopped', call('/api/auth', {'empId': boss_id, 'password': 'bosspw'}, ip='6.6.6.6')[0] == 429)
     ok('others on the same wifi still get in', call('/api/auth', {'empId': gid, 'password': 'gpw'}, ip='6.6.6.6')[0] == 200)
