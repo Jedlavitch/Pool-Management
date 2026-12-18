@@ -271,7 +271,8 @@ td .btn-primary,td .btn-success{background:#fff;color:var(--ink);border-color:va
     <button data-page="reports" onclick="showPage('reports')">Hours and reports</button>
     <button data-page="board" onclick="showPage('board')">Messages</button>
     <h3>Pool</h3>
-    <button data-page="chemicals" onclick="showPage('chemicals')">Water tests</button>
+    <button data-page="chemicals" onclick="showPage('chemicals')">Water tests &amp; NFC tags</button>
+    <button data-page="service" onclick="showPage('service')">Service rounds</button>
     <button data-page="layout" onclick="showPage('layout')">Chairs and deck</button>
     <button data-page="passes" onclick="showPage('passes')">Guest passes</button>
     <button data-page="experience" onclick="showPage('experience')">Guest experience</button>
@@ -383,7 +384,18 @@ td .btn-primary,td .btn-success{background:#fff;color:var(--ink);border-color:va
     <div class="form-row">
       <div class="form-group" style="flex:2">
         <label for="tag-name">Where the tag will go</label>
-        <input type="text" id="tag-name" placeholder="e.g. Pump room" maxlength="60" />
+        <input type="text" id="tag-name" placeholder="e.g. Bathroom, pool deck, front" maxlength="60" />
+      </div>
+      <div class="form-group">
+        <label for="tag-kind">Purpose</label>
+        <select id="tag-kind" onchange="document.getElementById('tag-interval-wrap').style.display=this.value==='service'?'':'none'">
+          <option value="water">Water test</option>
+          <option value="service">Staff service round</option>
+        </select>
+      </div>
+      <div class="form-group" id="tag-interval-wrap" style="display:none">
+        <label for="tag-interval">Due every (minutes)</label>
+        <input type="number" id="tag-interval" min="5" max="720" step="5" value="60" />
       </div>
       <div class="form-group" style="flex:0">
         <label>&nbsp;</label>
@@ -408,6 +420,45 @@ td .btn-primary,td .btn-success{background:#fff;color:var(--ink);border-color:va
         
       </div>
     </div>
+  </div>
+</div>
+
+<!-- SERVICE ROUNDS -->
+<div class="page" id="page-service">
+  <div class="card">
+    <h2>Staff service rounds</h2>
+    <p style="font-size:.88rem;color:var(--muted);margin-bottom:12px">Each NFC service tag records who completed a stop and when. Set a due interval for each location under Water tests &amp; NFC tags.</p>
+    <div id="service-locations"><p class="empty">Loading service points…</p></div>
+  </div>
+  <div class="card">
+    <h2>Recent area checks</h2>
+    <div id="service-checks"><p class="empty">No service checks yet.</p></div>
+  </div>
+  <div class="card" id="pool-company-link-card">
+    <h2>Pool company report link</h2>
+    <p style="font-size:.88rem;color:var(--muted);margin-bottom:12px">Share the private link with your pool company. They can report service work and water readings without a staff account. Rotating the link turns off the old one.</p>
+    <div class="form-row">
+      <div class="form-group" style="flex:2">
+        <label for="service-company">Pool company name</label>
+        <input type="text" id="service-company" maxlength="100" placeholder="Pool service company" />
+      </div>
+      <div class="form-group" style="flex:0">
+        <label>&nbsp;</label>
+        <button class="btn btn-primary" onclick="savePoolServiceLink()">Save company and link</button>
+      </div>
+    </div>
+    <div id="pool-company-link-row" hidden>
+      <label for="pool-company-link" style="display:block;font-size:.84rem;margin:10px 0 5px">Private report link</label>
+      <div class="form-row">
+        <input type="url" id="pool-company-link" readonly style="flex:2;min-width:220px" />
+        <button class="btn" onclick="copyPoolServiceLink()">Copy link</button>
+        <button class="btn btn-danger" onclick="rotatePoolServiceLink()">Rotate link</button>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Pool company reports</h2>
+    <div id="pool-company-reports"><p class="empty">No reports yet.</p></div>
   </div>
 </div>
 
@@ -1209,7 +1260,7 @@ function renderPoolSwitcher() {
 function rerenderActive() {
   const active = document.querySelector('.page.active');
   const name = active ? active.id.replace('page-', '') : 'today';
-  ({ today:renderToday, chemicals:renderChemicals, schedule:renderSchedule, timeclock:renderTimeclock,
+  ({ today:renderToday, chemicals:renderChemicals, service:renderService, schedule:renderSchedule, timeclock:renderTimeclock,
      employees:renderEmployees, board:renderBoard, reports:renderReports, pools:renderPools,
      menu:renderMenu, layout:renderLayout, sales:renderSales,
      kitchen:renderKitchen, passes:renderPasses, experience:renderExperience }[name] || (()=>{}))();
@@ -1306,6 +1357,7 @@ function showPage(name) {
   history.replaceState(null, '', name === 'today' ? location.pathname + location.search : '#' + name);
   if (name==='today') renderToday();
   if (name==='chemicals') renderChemicals();
+  if (name==='service') renderService();
   if (name==='schedule') renderSchedule();
   if (name==='timeclock') renderTimeclock();
   if (name==='employees') renderEmployees();
@@ -1326,6 +1378,11 @@ setInterval(() => {
     renderKitchen().catch(() => {});
   }
 }, 10000);
+setInterval(() => {
+  if (document.getElementById('page-service')?.classList.contains('active')) {
+    renderService().catch(() => {});
+  }
+}, 60000);
 
 // Coming back to a dashboard tab that sat in the background all afternoon
 // should show now, not when it was left.
@@ -1545,6 +1602,76 @@ function refreshEmpSelects() {
 }
 
 // ── Chemicals ─────────────────────────────────────────────────────────────
+// ── NFC service rounds and pool-company reports ─────────────────────────────
+async function renderService() {
+  await refresh();
+  const tags = (DB.tags || []).filter(t => inPool(t) && t.kind === 'service');
+  const checks = (DB.service_checks || []).filter(inPool);
+  const locations = document.getElementById('service-locations');
+  if (!tags.length) {
+    locations.innerHTML = '<p class="empty">No service stops yet. Add Bathroom, Pool deck, and Front tags under Water tests & NFC tags.</p>';
+  } else {
+    locations.innerHTML = '<div class="two">' + tags.map(t => {
+      const latest = checks.find(c => String(c.tagId) === String(t.id));
+      const interval = Number(t.intervalMinutes) || 60;
+      const age = latest ? Math.max(0, Math.floor((Date.now() - Number(latest.createdAt)) / 60000)) : null;
+      const due = !latest || age >= interval;
+      const state = !latest ? 'No check logged yet' : due ? 'Due now' : 'On track';
+      const detail = !latest ? 'Tap the NFC tag to log the first stop.'
+        : 'Last checked ' + age + ' min ago by ' + PD.esc(latest.by || 'staff') + (latest.needsAttention ? ' · issue flagged' : '');
+      return '<div class="card" style="margin:0;border-left:4px solid ' + (due ? 'var(--red)' : 'var(--green)') + '">' +
+        '<h2 style="display:flex;justify-content:space-between;gap:10px;align-items:baseline">' + PD.esc(t.name) +
+        '<span class="badge" style="background:' + (due ? 'var(--red)' : 'var(--green)') + ';color:#fff">' + state + '</span></h2>' +
+        '<p style="font-size:.85rem;color:var(--muted);margin-top:6px">' + detail + '</p>' +
+        '<p style="font-size:.82rem;margin-top:6px">Due every ' + interval + ' minutes</p></div>';
+    }).join('') + '</div>';
+  }
+  const recent = document.getElementById('service-checks');
+  recent.innerHTML = checks.length ? '<div style="overflow-x:auto"><table><thead><tr><th>Location</th><th>When</th><th>Staff</th><th>Notes</th><th>Flag</th></tr></thead><tbody>' +
+    checks.slice(0,50).map(c => '<tr><td>' + PD.esc(c.location || '') + '</td><td>' + fmt(c.date,c.time) +
+      '</td><td>' + PD.esc(c.by || '') + '</td><td>' + PD.esc(c.notes || '') + '</td><td>' +
+      (c.needsAttention ? '<span class="badge" style="background:var(--red);color:#fff">Needs attention</span>' : '—') +
+      '</td></tr>').join('') + '</tbody></table></div>' : '<p class="empty">No service checks yet.</p>';
+
+  const pool = activePool();
+  const company = document.getElementById('service-company');
+  const linkRow = document.getElementById('pool-company-link-row');
+  const link = document.getElementById('pool-company-link');
+  company.value = pool?.serviceCompany || '';
+  linkRow.hidden = !pool?.serviceToken;
+  link.value = pool?.serviceToken ? location.origin + '/pool-service#' + pool.serviceToken : '';
+
+  const reports = (DB.service_reports || []).filter(inPool);
+  document.getElementById('pool-company-reports').innerHTML = reports.length
+    ? '<div style="overflow-x:auto"><table><thead><tr><th>When</th><th>Company / tech</th><th>Work performed</th><th>Free chlorine</th><th>pH</th><th>Combined chlorine</th><th>Result</th></tr></thead><tbody>' +
+      reports.slice(0,50).map(r => '<tr><td>' + fmt(r.date,r.time) + '</td><td>' +
+        PD.esc(r.company || '') + '<small style="display:block">' + PD.esc(r.technician || '') + '</small></td><td>' +
+        PD.esc(r.work || '') + (r.notes ? '<small style="display:block">' + PD.esc(r.notes) + '</small>' : '') +
+        '</td><td>' + r.cl + ' ppm</td><td>' + r.ph + '</td><td>' + (r.ccl == null ? '—' : r.ccl + ' ppm') +
+        '</td><td>' + badge(r.status) + '</td></tr>').join('') + '</tbody></table></div>'
+    : '<p class="empty">No pool-company reports yet.</p>';
+}
+async function savePoolServiceLink() {
+  const res = await api.post('/api/pool-service/token', {
+    poolId: Number(activePoolId), company: document.getElementById('service-company').value
+  });
+  if (!res.ok) return alert(res.error || 'Could not save the pool-company link.');
+  await renderService();
+}
+async function rotatePoolServiceLink() {
+  if (!confirm('Rotate this private link? The old link will stop working immediately.')) return;
+  const res = await api.post('/api/pool-service/token', {
+    poolId: Number(activePoolId), company: document.getElementById('service-company').value, rotate: true
+  });
+  if (!res.ok) return alert(res.error || 'Could not rotate the pool-company link.');
+  await renderService();
+}
+async function copyPoolServiceLink() {
+  const input = document.getElementById('pool-company-link');
+  try { await navigator.clipboard.writeText(input.value); alert('Private pool-company link copied.'); }
+  catch (e) { prompt('Copy the private pool-company link:', input.value); }
+}
+
 async function logChemical() {
   const cl = parseFloat(document.getElementById('chem-cl').value);
   const ph = parseFloat(document.getElementById('chem-ph').value);
@@ -1574,29 +1701,59 @@ let siteBase = location.origin;
 const tagLink = t => `${siteBase}/t/${t.token}`;
 function renderTags() {
   const tags = (DB.tags || []).filter(inPool);
-  document.getElementById('tag-rule').textContent = tags.length
-    ? 'Staff must tap a tag before each water test at this pool. Managers can still enter one here without a tap.'
-    : 'Not in use yet. As soon as you add the first tag, staff must tap it before each water test at this pool.';
-  document.getElementById('tag-list').innerHTML = tags.map(t => `
-    <div style="padding:12px 0;border-top:1px solid var(--border)">
-      <b>${PD.esc(t.name)}</b>
-      <div style="font-size:.85rem;color:var(--muted);margin:3px 0 8px">${t.lastTap ? 'Last tap: ' + PD.esc(t.lastTap) : 'Never tapped'}</div>
-      ${'NDEFReader' in window ? `<button class="btn btn-sm btn-primary" onclick="writeTag(${t.id},this)">Write to chip</button>` : ''}
-      <button class="btn btn-sm" onclick="copyTag(${t.id},this)">Copy link</button>
-      <button class="btn btn-sm btn-danger" onclick="removeTag(${t.id})">Remove</button>
-    </div>`).join('');
+  const water = tags.filter(t => (t.kind || 'water') === 'water');
+  const service = tags.filter(t => t.kind === 'service');
+  const rules = [];
+  rules.push(water.length ? 'Water test tags must be tapped before staff can save a reading.' : 'Water test tags are optional until you add the first one.');
+  rules.push(service.length ? 'Service tags log staff check-ins and show when each location is due.' : 'Add a service tag for each area you want staff to check.');
+  document.getElementById('tag-rule').textContent = rules.join(' ');
+  document.getElementById('tag-list').innerHTML = tags.map(t => {
+    const isService = t.kind === 'service';
+    return `
+      <div style="padding:12px 0;border-top:1px solid var(--border)">
+        <b>${PD.esc(t.name)}</b> <span class="badge" style="margin-left:5px">${isService ? 'Service round' : 'Water test'}</span>
+        <div style="font-size:.85rem;color:var(--muted);margin:3px 0 8px">${t.lastTap ? 'Last tap: ' + PD.esc(t.lastTap) : 'Never tapped'}</div>
+        ${isService ? `<div style="display:flex;align-items:center;gap:8px;margin:8px 0">
+          <label for="tag-interval-${t.id}" style="font-size:.84rem">Due every</label>
+          <input id="tag-interval-${t.id}" type="number" min="5" max="720" step="5" value="${Number(t.intervalMinutes)||60}" style="width:96px"/>
+          <span style="font-size:.84rem">minutes</span>
+          <button class="btn btn-sm" onclick="saveTagInterval(${t.id})">Save interval</button>
+        </div>` : ''}
+        ${'NDEFReader' in window ? `<button class="btn btn-sm btn-primary" onclick="writeTag(${t.id},this)">Write to chip</button>` : ''}
+        <button class="btn btn-sm" onclick="copyTag(${t.id},this)">Copy link</button>
+        <button class="btn btn-sm btn-danger" onclick="removeTag(${t.id})">Remove</button>
+      </div>`;
+  }).join('');
 }
 async function addTag() {
   const input = document.getElementById('tag-name');
-  const res = await api.post('/api/tag', { name: input.value, poolId: Number(activePoolId) });
+  const kind = document.getElementById('tag-kind').value;
+  const intervalMinutes = Number(document.getElementById('tag-interval').value || 60);
+  const res = await api.post('/api/tag', {
+    name: input.value, poolId: Number(activePoolId), kind, intervalMinutes
+  });
   if (!res.ok) return alert(res.error || 'Could not add the tag.');
   input.value = '';
+  document.getElementById('tag-kind').value = 'water';
+  document.getElementById('tag-interval-wrap').style.display = 'none';
+  document.getElementById('tag-interval').value = '60';
+  await refresh(); renderTags();
+}
+async function saveTagInterval(id) {
+  const input = document.getElementById('tag-interval-' + id);
+  const intervalMinutes = Number(input && input.value);
+  const res = await api.post('/api/tag/update', { id, intervalMinutes });
+  if (!res.ok) return alert(res.error || 'Could not save the service interval.');
   await refresh(); renderTags();
 }
 async function removeTag(id) {
   const tags = DB.tags.filter(inPool), t = tags.find(x => x.id === id);
-  if (!confirm(`Remove "${t.name}"? The chip stops working and can't be brought back without writing it again.` +
-      (tags.length === 1 ? '\n\nThis is the last tag, so staff will be able to save water tests without tapping anything.' : ''))) return;
+  if (!t) return;
+  const waterLeft = tags.filter(x => (x.kind || 'water') === 'water').length;
+  const warning = (t.kind || 'water') === 'water' && waterLeft === 1
+    ? '\n\nThis is the last water test tag. Staff will be able to save water readings without tapping a tag.'
+    : '';
+  if (!confirm(`Remove "${t.name}"? The chip stops working and must be written again if you add it back.` + warning)) return;
   const res = await api.post('/api/tag/delete', { id });
   if (!res.ok) return alert(res.error || 'Could not remove the tag.');
   await refresh(); renderTags();

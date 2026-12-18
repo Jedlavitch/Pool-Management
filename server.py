@@ -250,7 +250,8 @@ PUBLIC_API = ('/api/roster', '/api/auth', '/api/logout', '/api/guest/signin',
               # once staff have scanned it.
               '/api/guest/welcome', '/api/guest/pass', '/api/guest/experience', '/api/guest/leave',
               # Turning notifications on and off, and a phone asking what to show.
-              '/api/guest/push', '/api/guest/push/off', '/api/guest/notices')
+              '/api/guest/push', '/api/guest/push/off', '/api/guest/notices',
+              '/api/pool-service/info', '/api/pool-service/report')
 
 # Routes that change who can get in, or expose the whole club at once.
 MANAGEMENT_API = (
@@ -266,7 +267,7 @@ MANAGEMENT_API = (
     '/api/kds-token', '/api/kds-token/revoke', '/api/restore',
     '/api/inventory', '/api/inventory/delete',
     '/api/shift-request/update', '/api/break', '/api/break/delete',
-    '/api/tag', '/api/tag/delete', '/api/pool_status',
+    '/api/tag', '/api/tag/update', '/api/tag/delete', '/api/pool-service/token', '/api/pool_status',
     '/api/experience', '/api/event', '/api/event/delete', '/api/gallery', '/api/gallery/delete', '/api/guest-message',
 )
 
@@ -432,12 +433,12 @@ STORAGE_WARNING = storage_warning()
 def default_data():
     return {'employees': [], 'chemicals': [], 'shifts': [], 'punches': [], 'announcements': [], 'resources': [], 'pool_status': 'open', 'shift_requests': [], 'notifications': [], 'shift_confirmations': {}, 'pools': [], 'breaks': [],
             'menu': [], 'layouts': [], 'reservations': [], 'orders': [], 'waitlist': [],
-            'kds_devices': [], 'passes': [], 'inventory': [], 'inventory_log': [], 'tags': [],
+            'kds_devices': [], 'passes': [], 'inventory': [], 'inventory_log': [], 'tags': [], 'service_checks': [], 'service_reports': [],
             'events': [], 'gallery': [], 'push_subs': []}
 
 # Entities that belong to a single pool and carry a poolId
 POOL_SCOPED = ('shifts', 'chemicals', 'punches', 'announcements', 'resources', 'shift_requests', 'notifications', 'breaks',
-               'menu', 'layouts', 'reservations', 'orders', 'waitlist', 'kds_devices', 'passes', 'inventory', 'inventory_log', 'tags', 'events', 'gallery', 'push_subs')
+               'menu', 'layouts', 'reservations', 'orders', 'waitlist', 'kds_devices', 'passes', 'inventory', 'inventory_log', 'tags', 'service_checks', 'service_reports', 'events', 'gallery', 'push_subs')
 
 # ── NFC tags at the pool ────────────────────────────────────────────────────
 # Each tag holds a link, /t/<token>. Tapping it trades the token for a pass that
@@ -1425,6 +1426,8 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
         elif p in ('/worker', '/worker.html', '/maralavitchstaff'):
             serve_file(self, 'worker.html')
+        elif p in ('/pool-service', '/pool-service.html'):
+            serve_file(self, 'pool-service.html')
         elif re.fullmatch(r'/t/[A-Za-z0-9_-]{1,64}', p):
             # What an NFC tag opens. After the # so the token stays out of logs.
             self.send_response(302)
@@ -1674,10 +1677,18 @@ class Handler(BaseHTTPRequestHandler):
             out['orders'] = [{k: v for k, v in o.items() if k != 'guestToken'}
                              for o in d.get('orders', [])]
             user = self.current_user()
-            if user and user.get('role') not in MANAGEMENT_ROLES:
+            role = user.get('role') if user else ''
+            if not user or role not in MANAGEMENT_ROLES:
                 out['kds_devices'] = []
-                # With the token a guard could "tap" a tag from home.
-                out['tags'] = [{k: t.get(k) for k in ('id', 'name', 'poolId')} for t in d.get('tags', [])]
+                # Guards can see tag labels but not the links encoded on the chips.
+                out['tags'] = [{k: t.get(k) for k in ('id', 'name', 'poolId', 'kind')} for t in d.get('tags', [])]
+            if not user or role not in ('Pool Owner', 'Owner', 'Manager'):
+                # The pool-company link is a credential. Keep it and service reports
+                # out of every staff response, including users with limited management access.
+                out['pools'] = [{k: v for k, v in pool.items()
+                                 if k not in ('serviceToken', 'serviceCompany')} for pool in d.get('pools', [])]
+                out['service_checks'] = []
+                out['service_reports'] = []
             self.send_json(out)
         elif p == '/api/checked-in':
             q = parse_qs(urlparse(self.path).query)
@@ -1802,6 +1813,51 @@ class Handler(BaseHTTPRequestHandler):
             self._guess_key = key
 
         # Guards punch themselves; only management may punch somebody else.
+        if p in ('/api/pool-service/info', '/api/pool-service/report'):
+            token = str(body.get('token') or '')
+            pool = next((x for x in data['pools']
+                         if isinstance(x.get('serviceToken'), str)
+                         and hmac.compare_digest(x['serviceToken'].encode(), token.encode())), None)
+            if not pool:
+                self.send_json({'ok': False, 'error': 'This pool service link is no longer valid. Ask the pool manager for a new link.'}, 404); return
+            if p.endswith('/info'):
+                self.send_json({'ok': True, 'poolName': pool.get('name', 'Pool'), 'company': pool.get('serviceCompany', '')})
+                return
+            technician = str(body.get('technician') or '').strip()[:80]
+            work = str(body.get('work') or '').strip()[:2000]
+            extra = str(body.get('notes') or '').strip()[:1000]
+            if not technician or not work:
+                self.send_json({'ok': False, 'error': 'Enter your name and describe the service performed.'}, 400); return
+            try:
+                cl = float(body.get('cl'))
+                ph = float(body.get('ph'))
+                ccl_raw = body.get('ccl')
+                ccl = float(ccl_raw) if ccl_raw not in (None, '') else None
+            except (TypeError, ValueError):
+                self.send_json({'ok': False, 'error': 'Enter valid chlorine and pH readings.'}, 400); return
+            if not (0 <= cl <= 20 and 6 <= ph <= 9 and (ccl is None or 0 <= ccl <= 5)):
+                self.send_json({'ok': False, 'error': 'Check the chemical values and try again.'}, 400); return
+            cl_ok, ph_ok = 1 <= cl <= 3, 7.2 <= ph <= 7.8
+            ccl_ok = ccl is None or ccl < 0.5
+            status = 'pass' if cl_ok and ph_ok and ccl_ok else ('fail' if cl < 0.5 or ph < 7.0 or ph > 8.0 else 'warn')
+            now = datetime.now()
+            date, clock_time = now.strftime('%Y-%m-%d'), now.strftime('%H:%M')
+            chem_id, report_id = ts(), ts()
+            company = pool.get('serviceCompany') or 'Pool service company'
+            chemical_notes = 'Pool service: ' + work + (('\n' + extra) if extra else '')
+            chemical = {'id': chem_id, 'poolId': pool['id'], 'date': date, 'time': clock_time,
+                        'type': 'service', 'cl': cl, 'ph': ph, 'ccl': ccl, 'by': technician,
+                        'tag': company, 'notes': chemical_notes, 'status': status,
+                        'serviceReportId': report_id}
+            report = {'id': report_id, 'poolId': pool['id'], 'date': date, 'time': clock_time,
+                      'company': company, 'technician': technician, 'work': work, 'notes': extra,
+                      'cl': cl, 'ph': ph, 'ccl': ccl, 'status': status, 'chemicalId': chem_id}
+            data.setdefault('chemicals', []).insert(0, chemical)
+            data.setdefault('service_reports', []).insert(0, report)
+            save_data(data)
+            self.send_json({'ok': True, 'status': status})
+            return
+
         if p.startswith('/api/punch'):
             user = self.current_user()
             if user and user.get('role') not in MANAGEMENT_ROLES \
@@ -1819,7 +1875,11 @@ class Handler(BaseHTTPRequestHandler):
             body.pop('tag', None)
             key = body.pop('tagPass', None)
             tag = use_tag_pass(key, user['id'], pool_id) if user and key else None
-            if not tag and not manager and any(t.get('poolId') == pool_id for t in data['tags']):
+            if tag and tag.get('kind', 'water') != 'water':
+                tag = None
+            water_tags = [t for t in data['tags'] if t.get('poolId') == pool_id
+                          and (t.get('kind') or 'water') == 'water']
+            if not tag and not manager and water_tags:
                 self.send_json({'ok': False, 'needs_tag': True, 'error':
                     'Tap the tag at the pool first, then save the water test. A tap lasts 15 minutes and covers one test.'}, 403); return
             if not manager:
@@ -1844,12 +1904,35 @@ class Handler(BaseHTTPRequestHandler):
         elif p == '/api/tag':
             name = str(body.get('name') or '').strip()[:60]
             pool_id = _int_or_none(body.get('poolId'))
+            kind = str(body.get('kind') or 'water')
+            try:
+                interval = int(body.get('intervalMinutes', 60))
+            except (TypeError, ValueError):
+                interval = 0
             if not name or not any(x['id'] == pool_id for x in data['pools']):
-                self.send_json({'ok': False, 'error': 'Give the tag a name, like "Pump room".'}, 400); return
-            tag = {'id': ts(), 'poolId': pool_id, 'name': name, 'token': secrets.token_urlsafe(12), 'lastTap': ''}
+                self.send_json({'ok': False, 'error': 'Give the tag a name, like "Bathroom".'}, 400); return
+            if kind not in ('water', 'service'):
+                self.send_json({'ok': False, 'error': 'Choose a valid tag purpose.'}, 400); return
+            if kind == 'service' and not 5 <= interval <= 720:
+                self.send_json({'ok': False, 'error': 'Choose a service interval from 5 to 720 minutes.'}, 400); return
+            tag = {'id': ts(), 'poolId': pool_id, 'name': name, 'kind': kind,
+                   'intervalMinutes': interval if kind == 'service' else None,
+                   'token': secrets.token_urlsafe(12), 'lastTap': ''}
             data['tags'].append(tag)
             save_data(data)
             self.send_json({'ok': True, 'tag': tag})
+
+        elif p == '/api/tag/update':
+            tag = next((t for t in data['tags'] if t.get('id') == body.get('id')), None)
+            try:
+                interval = int(body.get('intervalMinutes'))
+            except (TypeError, ValueError):
+                interval = 0
+            if not tag or tag.get('kind') != 'service' or not 5 <= interval <= 720:
+                self.send_json({'ok': False, 'error': 'Choose a service interval from 5 to 720 minutes.'}, 400); return
+            tag['intervalMinutes'] = interval
+            save_data(data)
+            self.send_json({'ok': True})
 
         elif p == '/api/tag/delete':
             data['tags'] = [t for t in data['tags'] if t['id'] != body.get('id')]
@@ -1869,11 +1952,55 @@ class Handler(BaseHTTPRequestHandler):
                 del TAG_PASSES[k]
             key = secrets.token_urlsafe(18)
             TAG_PASSES[key] = {'emp': str(user['id']), 'tagId': tag['id'], 'name': tag['name'],
-                               'poolId': tag['poolId'], 'exp': now + TAG_PASS_SECONDS}
+                               'poolId': tag['poolId'], 'kind': tag.get('kind') or 'water',
+                               'exp': now + TAG_PASS_SECONDS}
             tag['lastTap'] = datetime.now().strftime('%Y-%m-%d %H:%M') + ' · ' + user.get('name', '')
             save_data(data)
             self.send_json({'ok': True, 'tagPass': key, 'name': tag['name'], 'poolId': tag['poolId'],
+                            'kind': tag.get('kind') or 'water',
                             'seconds': TAG_PASS_SECONDS})
+
+        elif p == '/api/service/check':
+            user = self.current_user()
+            key = body.get('tagPass')
+            pool_id = _int_or_none(body.get('poolId'))
+            tag = use_tag_pass(key, user['id'], pool_id) if user and key else None
+            if not tag or tag.get('kind') != 'service':
+                self.send_json({'ok': False, 'error': 'Tap a service location tag before logging this stop.'}, 403); return
+            today_str = datetime.now().strftime('%Y-%m-%d')
+            open_punch = next((x for x in data.get('punches', [])
+                               if str(x.get('empId')) == str(user['id']) and str(x.get('poolId')) == str(pool_id)
+                               and x.get('date') == today_str and not x.get('out')), None)
+            if not open_punch:
+                self.send_json({'ok': False, 'error': 'Clock in before logging a service check.'}, 403); return
+            if body.get('confirmed') is not True:
+                self.send_json({'ok': False, 'error': 'Confirm that you completed the service check.'}, 400); return
+            now = datetime.now()
+            record = {'id': ts(), 'poolId': pool_id, 'tagId': tag['tagId'], 'location': tag['name'],
+                      'empId': user['id'], 'by': user.get('name', ''),
+                      'createdAt': int(now.timestamp() * 1000), 'date': now.strftime('%Y-%m-%d'),
+                      'time': now.strftime('%H:%M'),
+                      'notes': str(body.get('notes') or '').strip()[:1000],
+                      'needsAttention': body.get('needsAttention') is True}
+            data.setdefault('service_checks', []).insert(0, record)
+            save_data(data)
+            self.send_json({'ok': True, 'check': record})
+
+        elif p == '/api/pool-service/token':
+            user = self.current_user()
+            if not user or user.get('role') not in ('Pool Owner', 'Owner', 'Manager'):
+                self.send_json({'ok': False, 'error': 'Only a pool manager can manage the pool-company link.'}, 403); return
+            pool_id = _int_or_none(body.get('poolId'))
+            pool = next((x for x in data.get('pools', []) if x.get('id') == pool_id), None)
+            if not pool:
+                self.send_json({'ok': False, 'error': 'Choose a valid pool.'}, 400); return
+            company = str(body.get('company') or '').strip()[:100]
+            if company:
+                pool['serviceCompany'] = company
+            if body.get('rotate') is True or not pool.get('serviceToken'):
+                pool['serviceToken'] = secrets.token_urlsafe(32)
+            save_data(data)
+            self.send_json({'ok': True, 'token': pool['serviceToken'], 'company': pool.get('serviceCompany', '')})
 
         elif p == '/api/employee':
             body['id'] = ts()
