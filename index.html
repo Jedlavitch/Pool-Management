@@ -172,10 +172,7 @@ h1{margin:0 auto 14px;width:min(410px,80vw)}
     return;
   }
 
-  // A phone that staff are signed in on gets the staff links first.
-  try {
-    if (localStorage.getItem('pm_worker_id')) document.querySelector('.in').prepend(document.getElementById('staff'));
-  } catch (e) {}
+
 
   // Say nothing about opening unless the club's own answer is clear. A club with
   // several pools has no single answer, so the line stays blank there.
