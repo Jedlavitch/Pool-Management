@@ -45,7 +45,7 @@ body{
   background:#000;color:#fff;font-size:.92rem;font-weight:600;text-decoration:none;
   border:1px solid rgba(255,255,255,.28);
 }
-.code{font-size:.82rem;opacity:.45;margin-top:14px;font-family:ui-monospace,Menlo,monospace;}
+.code{font-size:1rem;opacity:.9;margin-top:14px;font-family:ui-monospace,Menlo,monospace;}
 .err{background:#1c2333;border-radius:16px;padding:30px 22px;text-align:center;width:min(400px,94vw);}
 .err h1{font-size:1.1rem;margin-bottom:8px;}
 .err p{font-size:.88rem;color:#8b949e;line-height:1.55;}
@@ -71,11 +71,13 @@ async function draw() {
   try {
     d = await (await fetch('/api/pass/public?c=' + encodeURIComponent(code))).json();
   } catch (e) {
-    root.innerHTML = `<div class="err"><h1>Can't reach the pool</h1><p>Check your connection and try again. Staff can still look you up by name.</p></div>`;
+    root.innerHTML = `<div class="err"><h1>Can't reach the pool</h1><p>Check your connection and try again, or ask a member of staff.</p></div>`;
     return;
   }
   if (!d.ok) {
-    root.innerHTML = `<div class="err"><h1>Pass not valid</h1><p>${esc(d.error || 'Ask the front desk for a new one.')}</p></div>`;
+    // Forget a pass that was switched off, or /mypass would bounce back here forever.
+    try { if (localStorage.getItem('pool_pass_code') === code) localStorage.removeItem('pool_pass_code'); } catch (e) {}
+    root.innerHTML = `<div class="err"><h1>Pass not valid</h1><p>This pass has been switched off or replaced. Sign in to find your current one, or ask the front desk.</p><p style="margin-top:14px"><a href="/mypass?switch=1">Sign in again</a></p></div>`;
     return;
   }
   root.innerHTML = `
@@ -95,15 +97,20 @@ async function draw() {
         d.today && d.today.seatLabel ? ' to chair ' + esc(d.today.seatLabel) : ''}</a>` : ''}
       ${d.wallet ? `<a class="wallet" href="/pass/${encodeURIComponent(code)}.pkpass"> Add to Apple Wallet</a>` : ''}
       <div class="code">${esc(d.code)}</div>
-      <a class="switch" href="/mypass?switch=1">Not ${esc(d.name.split(' ').slice(-1)[0])}? Sign in again</a>
+      <a class="switch" href="/mypass?switch=1">Not you? Sign in again</a>
     </div>`;
   // Encode the bare code, not a URL: a staff scanner reads it directly, and a
   // stray scan by a random QR app reveals nothing useful.
   // Remember, so the front door skips the form next visit.
   try { localStorage.setItem('pool_pass_code', d.code); } catch (e) {}
-  new QRCode(document.getElementById('qr'), {
-    text: d.code, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M,
-  });
+  try {
+    new QRCode(document.getElementById('qr'), {
+      text: d.code, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M,
+    });
+  } catch (e) {
+    // The QR drawer didn't load. Staff can type the code in instead.
+    document.getElementById('qr').outerHTML = '<div class="today">Read staff the code below. They can type it in.</div>';
+  }
 }
 draw();
 </script>

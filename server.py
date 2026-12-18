@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json, os, re, socket, threading, hashlib, hmac, base64, secrets, time
+import json, os, re, socket, threading, hashlib, hmac, base64, secrets, time, unicodedata
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 from datetime import datetime
@@ -628,6 +628,35 @@ def _label_key(label):
     tail = ''.join(c for c in label if c.isdigit())
     return (head, int(tail) if tail else 0)
 
+def phone_digits(s):
+    """The last ten digits, or '' for anything too short to be a real number."""
+    d = re.sub(r'\D', '', str(s or ''))[-10:]
+    return d if len(d) == 10 else ''
+
+def name_words(s):
+    """A name as plain lowercase words, so "O\u2019Brien" from a phone keyboard
+    matches "O'Brien" typed at the desk."""
+    s = unicodedata.normalize('NFKD', str(s or '')).lower()
+    s = ''.join(c for c in s if not unicodedata.combining(c) and c not in "'\u2018\u2019`")
+    return re.findall(r'\w+', s)
+
+def pass_booking(data, rec, pool_id=None):
+    """Today's live booking for a pass, or None. Bookings made on the deck map
+    don't know about passes, so one is also matched by phone, or by the same
+    name when one side has no phone."""
+    today_str = datetime.now().strftime('%Y-%m-%d')
+    live = [r for r in data.get('reservations', [])
+            if r.get('date') == today_str and r.get('status') in ('reserved', 'active')]
+    mine = next((r for r in live if r.get('passId') == rec['id']), None)
+    if mine:
+        return mine
+    pool_id = pool_id or rec.get('poolId')
+    phone, name = phone_digits(rec.get('phone')), name_words(rec.get('name'))
+    loose = [r for r in live if not r.get('passId') and r.get('poolId') == pool_id]
+    return (next((r for r in loose if phone and phone_digits(r.get('phone')) == phone), None)
+            or next((r for r in loose if name and name_words(r.get('guestName')) == name
+                     and not (phone and phone_digits(r.get('phone')))), None))
+
 def _guest_view(o):
     """The slice of an order its own guest may see — no staff names, no
     takings, no other tickets."""
@@ -1169,10 +1198,7 @@ class Handler(BaseHTTPRequestHandler):
             if not rec or not rec.get('active', True):
                 self.send_json({'ok': False, 'error': 'This pass is not valid.'}, 404); return
             pool = next((x for x in d.get('pools', []) if x['id'] == rec.get('poolId')), None)
-            today_str = datetime.now().strftime('%Y-%m-%d')
-            res = next((r for r in d.get('reservations', [])
-                        if r.get('passId') == rec['id'] and r.get('date') == today_str
-                        and r.get('status') in ('reserved', 'active')), None)
+            res = pass_booking(d, rec)
             self.send_json({'ok': True, 'name': rec['name'], 'code': rec['code'],
                             'kind': rec.get('kind', 'member'), 'memberNo': rec.get('memberNo', ''),
                             'party': rec.get('party', 1), 'phone': rec.get('phone', ''),
@@ -2102,19 +2128,19 @@ class Handler(BaseHTTPRequestHandler):
             # typed by a stranger cannot walk into someone else's pass, and the
             # refusal is identical either way so it can't be used to probe which
             # numbers belong to members.
-            phone = re.sub(r'\D', '', body.get('phone') or '')[-10:]
-            surname = (body.get('surname') or '').strip().lower()
-            if len(phone) < 10 or not surname:
+            phone = phone_digits(body.get('phone'))
+            surname = name_words(body.get('surname'))
+            if not phone or not surname:
                 self.send_json({'ok': False, 'error': 'Enter the phone number and surname on your membership.'}, 400); return
             hit = None
             for x in data.get('passes', []):
                 if not x.get('active', True):
                     continue
-                on_file = re.sub(r'\D', '', x.get('phone') or '')[-10:]
-                if on_file and on_file == phone and surname in (x.get('name') or '').lower():
+                # Whole words only: a single letter must not pass for a surname.
+                if phone_digits(x.get('phone')) == phone and set(surname) <= set(name_words(x.get('name'))):
                     hit = x; break
             if not hit:
-                self.send_json({'ok': False, 'error': "We couldn't match that. Check with the front desk — they can text your pass again."}, 404); return
+                self.send_json({'ok': False, 'error': "We couldn't match that. Check with the front desk — they can send your pass again."}, 404); return
             self.send_json({'ok': True, 'code': hit['code'], 'name': hit['name']})
 
         # ── Guest passes (QR at the gate) ──────────────────────────────────
@@ -2125,12 +2151,18 @@ class Handler(BaseHTTPRequestHandler):
             name = (body.get('name') or '').strip()
             if not name:
                 self.send_json({'ok': False, 'error': 'Whose pass is this?'}, 400); return
+            phone = (body.get('phone') or '').strip()
+            if phone and not phone_digits(phone):
+                self.send_json({'ok': False, 'error': 'That phone number is too short. Include the area code.'}, 400); return
             existing = next((x for x in data.get('passes', []) if x['id'] == body.get('id')), None)
             if existing:
                 existing['name'] = name
                 existing['kind'] = body.get('kind') or existing.get('kind', 'member')
                 existing['party'] = max(1, int(body.get('party') or existing.get('party') or 1))
-                existing['phone'] = (body.get('phone') or '').strip()
+                if 'phone' in body:
+                    existing['phone'] = phone
+                if 'memberNo' in body:
+                    existing['memberNo'] = (body.get('memberNo') or '').strip()
                 existing['active'] = bool(body.get('active', existing.get('active', True)))
                 save_data(data)
                 self.send_json({'ok': True, 'pass': existing}); return
@@ -2141,7 +2173,7 @@ class Handler(BaseHTTPRequestHandler):
                 'kind': body.get('kind') or 'member',      # member | guest
                 'memberNo': (body.get('memberNo') or '').strip(),
                 'party': max(1, int(body.get('party') or 1)),
-                'phone': (body.get('phone') or '').strip(),
+                'phone': phone,
                 'active': True,
                 'created': datetime.now().strftime('%Y-%m-%d %H:%M'),
                 'lastScan': None,
@@ -2215,9 +2247,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({'ok': False, 'error': f"{rec['name']}'s pass has been switched off."}, 403); return
             rec['lastScan'] = datetime.now().strftime('%Y-%m-%d %H:%M')
             # Today's booking for this pass, if any
-            res = next((r for r in data.get('reservations', [])
-                        if r.get('passId') == rec['id'] and r.get('date') == today_str
-                        and r.get('status') in ('reserved', 'active')), None)
+            res = pass_booking(data, rec, pool_id)
             layout = next((l for l in data.get('layouts', []) if l.get('poolId') == pool_id), None)
             taken = {r.get('seatId') for r in data.get('reservations', [])
                      if r.get('date') == today_str and r.get('status') in ('reserved', 'active')
@@ -2230,6 +2260,7 @@ class Handler(BaseHTTPRequestHandler):
                 'ok': True, 'pass': rec, 'reservation': res,
                 'walkIn': res is None,
                 'freeSeats': free,
+                'hasSeats': any(s.get('type') in BOOKABLE_TYPES for s in ((layout or {}).get('seats') or [])),
             })
 
         elif p == '/api/scan/seat':
@@ -2241,19 +2272,20 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({'ok': False, 'error': 'Unknown pass'}, 404); return
             today_str = datetime.now().strftime('%Y-%m-%d')
             seat_id = body.get('seatId')
+            res = pass_booking(data, rec, body.get('poolId'))
             now_hm = datetime.now().strftime('%H:%M')
             clash = next((r for r in data.get('reservations', [])
                           if r.get('seatId') == seat_id and r.get('date') == today_str
                           and r.get('status') in ('reserved', 'active')
-                          and r.get('passId') != pass_id), None)
-            if clash:
+                          and r is not res), None)
+            # No seat is fine: they are checked in and simply have no chair.
+            if clash and seat_id is not None:
                 self.send_json({'ok': False, 'error': f"That chair is already {clash.get('guestName') or 'taken'}."}, 409); return
-            res = next((r for r in data.get('reservations', [])
-                        if r.get('passId') == pass_id and r.get('date') == today_str
-                        and r.get('status') in ('reserved', 'active')), None)
             if res:
-                res['seatId'] = seat_id
-                res['seatLabel'] = body.get('seatLabel', '')
+                res['passId'] = pass_id
+                if seat_id is not None:
+                    res['seatId'] = seat_id
+                    res['seatLabel'] = body.get('seatLabel', '')
                 res['status'] = 'active'
                 res['checkedInAt'] = res.get('checkedInAt') or now_hm
             else:

@@ -978,14 +978,17 @@ td .btn-primary,td .btn-success{background:#fff;color:var(--ink);border-color:va
 <!-- PASSES -->
 <div class="page" id="page-passes">
   <div class="card">
-    <h2>Issue a pass</h2>
+    <h2 id="pass-form-title">Issue a pass</h2>
     <p style="font-size:.85rem;color:var(--muted);margin-bottom:12px">
-      Each pass is a QR the guest keeps — on their phone, in Apple Wallet, or printed.
+      Each pass is a QR the guest keeps — on their phone or printed.
       Staff scan it at the gate to check them in and mark their chair. It works the same
-      whether they booked ahead or just turned up.</p>
+      whether they booked ahead or just turned up. Guests find their pass
+      under <b>My pool pass</b> on the home page, with the phone number and surname you enter here.</p>
     <div class="form-row">
       <div class="form-group" style="flex:2"><label>Name</label>
         <input type="text" id="pass-name" placeholder="e.g. The Ruiz family" /></div>
+      <div class="form-group" style="flex:1.4"><label>Phone</label>
+        <input type="tel" id="pass-phone" placeholder="(301) 555-0134" /></div>
       <div class="form-group"><label>Type</label>
         <select id="pass-kind"><option value="member">Member</option><option value="guest">Guest</option></select></div>
       <div class="form-group"><label>Member no.</label>
@@ -993,7 +996,9 @@ td .btn-primary,td .btn-success{background:#fff;color:var(--ink);border-color:va
       <div class="form-group"><label>Party size</label>
         <input type="number" id="pass-party" value="1" min="1" max="20" /></div>
       <div class="form-group" style="flex:0"><label>&nbsp;</label>
-        <button class="btn btn-primary" onclick="issuePass()">Issue</button></div>
+        <button class="btn btn-primary" id="pass-save" onclick="issuePass()">Issue</button></div>
+      <div class="form-group" id="pass-cancel" style="flex:0;display:none"><label>&nbsp;</label>
+        <button class="btn" onclick="editPass(null)">Cancel</button></div>
     </div>
     <div id="pass-new"></div>
   </div>
@@ -1001,7 +1006,7 @@ td .btn-primary,td .btn-success{background:#fff;color:var(--ink);border-color:va
     <h2>Passes <button class="btn btn-sm" style="float:right" onclick="renderPasses()">Refresh</button></h2>
     <div style="overflow-x:auto">
       <table>
-        <thead><tr><th>Name</th><th>Type</th><th>Party</th><th>Last scanned</th><th>Pass link</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Phone</th><th>Type</th><th>Party</th><th>Last scanned</th><th>Pass link</th><th></th></tr></thead>
         <tbody id="pass-table"></tbody>
       </table>
     </div>
@@ -2685,40 +2690,71 @@ function renderPasses() {
   document.getElementById('pass-table').innerHTML = rows.length ? rows.map(p => `
     <tr>
       <td><b>${escK(p.name)}</b>${p.memberNo ? `<div style="font-size:.82rem;color:var(--muted)">No. ${escK(p.memberNo)}</div>` : ''}</td>
+      <td>${p.phone ? escK(p.phone) : '<span class="badge badge-warn">Missing</span><div style="font-size:.82rem;color:var(--muted)">They can\'t sign in</div>'}</td>
       <td>${p.kind === 'guest' ? 'Guest' : 'Member'}</td>
       <td>${p.party || 1}</td>
       <td>${p.lastScan ? escK(p.lastScan) : '<span style="color:var(--muted)">never</span>'}</td>
       <td><a href="${passUrl(p.code)}" target="_blank" style="font-size:.82rem;word-break:break-all">${escK(passUrl(p.code))}</a></td>
-      <td><button class="btn btn-danger btn-sm" onclick="revokePass(${p.id},'${escK(p.name).replace(/'/g, "\\'")}')">Revoke</button></td>
-    </tr>`).join('') : `<tr><td colspan="6" class="empty">No passes issued yet.</td></tr>`;
+      <td style="white-space:nowrap"><button class="btn btn-sm" onclick="editPass(${p.id})">Edit</button>
+        <button class="btn btn-danger btn-sm" onclick="revokePass(${p.id})">Revoke</button></td>
+    </tr>`).join('') : `<tr><td colspan="7" class="empty">No passes issued yet.</td></tr>`;
+}
+
+let editingPass = null;   // id of the pass in the form, or null for a new one
+function editPass(id) {
+  const p = (DB.passes || []).find(x => x.id === id) || null;
+  editingPass = p && p.id;
+  const set = (k, v) => document.getElementById('pass-' + k).value = v;
+  set('name', p ? p.name : ''); set('phone', p ? p.phone || '' : ''); set('no', p ? p.memberNo || '' : '');
+  set('kind', p ? p.kind : 'member'); set('party', p ? p.party || 1 : 1);
+  document.getElementById('pass-form-title').textContent = p ? `Edit ${p.name}'s pass` : 'Issue a pass';
+  document.getElementById('pass-save').textContent = p ? 'Save' : 'Issue';
+  document.getElementById('pass-cancel').style.display = p ? '' : 'none';
+  if (p) {
+    document.getElementById('pass-new').innerHTML = '';
+    document.getElementById('pass-form-title').scrollIntoView({ block: 'center' });
+    document.getElementById(p.phone ? 'pass-name' : 'pass-phone').focus();
+  }
 }
 
 async function issuePass() {
   const name = document.getElementById('pass-name').value.trim();
+  const phone = document.getElementById('pass-phone').value.trim();
   if (!name) return alert('Whose pass is this?');
+  if (!phone && !confirm(`Without a phone number, ${name} can only use the link you send and can't sign in to find their pass.\n\nSave it anyway?`)) return;
+  const editing = editingPass;
   const res = await api.post('/api/pass', {
-    poolId: activePoolId, name,
+    ...(editing ? { id: editing } : {}),
+    poolId: activePoolId, name, phone,
     kind: document.getElementById('pass-kind').value,
     memberNo: document.getElementById('pass-no').value.trim(),
     party: document.getElementById('pass-party').value || 1,
   });
-  if (!res.ok) return alert(res.error || 'Could not issue that pass.');
-  ['pass-name','pass-no'].forEach(id => document.getElementById(id).value = '');
+  if (!res.ok) return alert(res.error || 'Could not save that pass.');
+  editPass(null);
   const url = passUrl(res.pass.code);
   document.getElementById('pass-new').innerHTML = `
     <div style="background:var(--accent-soft);border:1px solid var(--blue-light);border-radius:10px;padding:14px;margin-top:6px">
-      <div style="font-weight:600;color:var(--blue-dark);margin-bottom:6px">Pass issued for ${escK(res.pass.name)}</div>
-      <p style="font-size:.83rem;color:var(--muted);margin-bottom:8px">Send them this link. They can keep it open, screenshot it, or add it to Apple Wallet.</p>
+      <div style="font-weight:600;color:var(--blue-dark);margin-bottom:6px">${editing ? 'Pass updated for' : 'Pass issued for'} ${escK(res.pass.name)}</div>
+      <p style="font-size:.83rem;color:var(--muted);margin-bottom:8px">Send them this link. They can keep it open or screenshot it.${res.pass.phone ? ' They can also sign in with their phone number and surname.' : ''}</p>
       <div class="qr-url">${escK(url)}</div>
       <a class="btn btn-sm btn-primary" href="${url}" target="_blank" style="display:inline-block;margin-top:8px;text-decoration:none">Open the pass</a>
+      <button class="btn btn-sm" style="margin-top:8px" onclick="copyPass(this,'${url}')">Copy link</button>
     </div>`;
   await refresh();
   renderPasses();
 }
 
-async function revokePass(id, name) {
+async function copyPass(btn, url) {
+  try { await navigator.clipboard.writeText(url); btn.textContent = 'Copied'; }
+  catch (e) { prompt('Copy this link:', url); }
+}
+
+async function revokePass(id) {
+  const name = ((DB.passes || []).find(p => p.id === id) || {}).name || 'this guest';
   if (!confirm(`Revoke ${name}'s pass? Their QR stops working immediately.`)) return;
   await api.post('/api/pass/delete', { id });
+  if (editingPass === id) editPass(null);
   await refresh();
   renderPasses();
 }

@@ -85,6 +85,31 @@ try:
     ok('a backup from before tags keeps them', len(call('/api/data', cookie=boss)[1]['tags']) == 1)
     call('/api/tag/delete', {'id': tag['id']}, boss); ok('removing the last tag lifts the rule', water(guard)[0] == 200)
 
+    mk = lambda **k: (time.sleep(.01), call('/api/pass', {'poolId': pid, **k}, boss))[1]
+    sign = lambda ph, sn: call('/api/guest/signin', {'phone': ph, 'surname': sn})
+    scan = lambda c: call('/api/scan', {'code': c, 'poolId': pid}, guard)[1]
+    sit = lambda p, seat, label='': call('/api/scan/seat', {'passId': p['id'], 'seatId': seat, 'seatLabel': label, 'poolId': pid}, guard)
+    book = lambda seat, label, name, phone='': (time.sleep(.01), call('/api/reservation', {'poolId': pid, 'seatId': seat, 'seatLabel': label, 'guestName': name, 'phone': phone}, guard))[1]
+    ok('guard cannot issue a pass', call('/api/pass', {'poolId': pid, 'name': 'X'}, guard)[0] == 403)
+    ok('short phone refused', mk(name='Short', phone='555')[0] == 400)
+    ob = mk(name="The O'Brien family", phone='(301) 555-0134', party=4)[1]['pass']
+    s, r, _ = sign('+1 301-555-0134', 'O\u2019Brien'); ok('guest signs in with phone and surname', s == 200 and r['code'] == ob['code'], r)
+    ok('wrong or partial surname refused', all(sign('3015550134', x)[0] == 404 for x in ('b', 'Ruiz')))
+    late = mk(name='Ruiz')[1]['pass']; ok('no phone, no sign-in', sign('2025550199', 'Ruiz')[0] == 404)
+    mk(id=late['id'], name='Ruiz', phone='2025550199'); ok('adding a phone later lets them in on the same pass', sign('2025550199', 'ruiz')[1].get('code') == late['code'])
+    ok('scan needs staff', call('/api/scan', {'code': ob['code'], 'poolId': pid})[0] == 401)
+    r = scan(ob['code']); ok('scan finds a walk-in', r['ok'] and r['walkIn'] and not r['hasSeats'], r)
+    ok('check in with no chairs on the deck', sit(ob, None)[0] == 200 and sit(late, None)[0] == 200)
+    ok('pass shows them here', call('/api/pass/public?c=' + ob['code'])[1]['today']['status'] == 'active')
+    sit(ob, 11, 'A1'); r = scan(ob['code'])['reservation']; ok('then give them a chair', r['seatLabel'] == 'A1', r)
+    ok('chair is not given twice', sit(late, 11, 'A1')[0] == 409)
+    kim = mk(name='Kim', phone='2025550111')[1]['pass']; book(12, 'A2', 'J Kim', '202 555 0111')
+    r = scan(kim['code']); ok('deck booking is matched by phone', not r['walkIn'] and r['reservation']['seatLabel'] == 'A2', r)
+    s, r, _ = sit(kim, 12, 'A2'); ok('booked guest takes their own chair', s == 200 and r['reservation']['status'] == 'active', r)
+    kim2 = mk(name='Kim', phone='2025550112')[1]['pass']; book(13, 'A3', 'Kim', '2025550113')
+    ok('same name, different phone is not the same guest', scan(kim2['code'])['walkIn'])
+    call('/api/pass/delete', {'id': ob['id']}, boss); ok('revoked pass stops working', call('/api/pass/public?c=' + ob['code'])[0] == 404 and not scan(ob['code'])['ok'] and sign('3015550134', "O'Brien")[0] == 404)
+
     inv = lambda **k: call('/api/inventory', {'poolId': pid, **k}, boss)[1]['item']['id']
     vodka, can = inv(name='Vodka', unit='oz', qty=10, low=5), inv(name='Cola', unit='can', qty=3)
     menu = lambda **k: (time.sleep(.01), call('/api/menu', {'poolId': pid, **k}, boss))[1][1]['item']['id']

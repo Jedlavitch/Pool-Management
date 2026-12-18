@@ -1765,6 +1765,8 @@ function renderScanned(res) {
   const seats = res.freeSeats || [];
   const el = document.getElementById('scan-result');
   const seated = r && r.seatId != null;
+  const here = r && r.status === 'active';
+  const pick = (id, label) => `markSeat(${p.id},${id},${PD.esc(JSON.stringify(String(label || '')))})`;
   el.innerHTML = `
     <div class="guest-card ${walk ? 'walkin' : ''}">
       <div class="guest-name">${PD.esc(p.name)}</div>
@@ -1772,14 +1774,17 @@ function renderScanned(res) {
         p.memberNo ? ' · No. ' + PD.esc(p.memberNo) : ''}${
         p.party > 1 ? ' · party of ' + p.party : ''}</div>
       <span class="guest-flag ${walk ? 'walk' : 'booked'}">${
-        walk ? 'No reservation — walk-in' : (seated ? 'Booked · ' + PD.esc(r.seatLabel || 'chair set') : 'Booked · no chair yet')}</span>
+        walk ? 'No reservation — walk-in' : (here ? 'Checked in · ' : 'Booked · ') + PD.esc(seated ? (r.seatLabel || 'chair set') : 'no chair yet')}</span>
       ${r && r.note ? `<div class="guest-sub" style="margin-top:8px">${PD.esc(r.note)}</div>` : ''}
     </div>
+    ${here ? '' : seated
+      ? `<button class="btn-next" style="width:100%;margin-bottom:12px" onclick="${pick(r.seatId, r.seatLabel)}">Check in to ${PD.esc(r.seatLabel || 'their chair')}</button>`
+      : `<button class="btn-next" style="width:100%;margin-bottom:12px" onclick="${pick(null, '')}">Check in without a chair</button>`}
     <p class="lbl">${seated ? 'Move to another chair' : 'Mark their chair'}</p>
     ${seats.length
       ? `<div class="seat-grid">${seats.slice(0, 30).map(s =>
-          `<button class="seat-pick" onclick="markSeat(${p.id},${s.id},'${String(s.label || '').replace(/'/g, "\\'")}')">${PD.esc(s.label || s.type)}</button>`).join('')}</div>`
-      : `<p class="empty">Every chair is taken. Add them to the waitlist from the deck.</p>`}
+          `<button class="seat-pick" onclick="${pick(s.id, s.label)}">${PD.esc(s.label || s.type)}</button>`).join('')}</div>`
+      : `<p class="empty">${res.hasSeats ? 'Every chair is taken. Add them to the waitlist from the deck.' : 'No chairs are set up on the deck yet.'}</p>`}
     <button class="scan-again" onclick="startScan()">Scan the next guest</button>`;
 }
 
@@ -1791,7 +1796,7 @@ async function markSeat(passId, seatId, seatLabel) {
   document.getElementById('scan-result').innerHTML = `
     <div class="guest-card" style="border-left-color:var(--green)">
       <div class="guest-name">${PD.esc(res.reservation.guestName)}</div>
-      <div class="guest-sub">Checked in at ${PD.esc(res.reservation.checkedInAt || '')} · ${PD.esc(seatLabel || 'chair marked')}</div>
+      <div class="guest-sub">Checked in at ${PD.esc(res.reservation.checkedInAt || '')} · ${PD.esc(res.reservation.seatLabel || (seatId == null ? 'no chair' : 'chair marked'))}</div>
     </div>
     <button class="scan-again" onclick="startScan()">Scan the next guest</button>
     <button class="scan-again" onclick="stopScan();showTab('deck')">Back to the deck map</button>`;
