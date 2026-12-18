@@ -158,6 +158,8 @@ dialog .cta{width:100%;border:0;margin-top:14px}dialog a{display:inline-block;pa
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = c => '$' + ((Number(c) || 0) / 100).toFixed(2);
+const dayLabel = d => { const [y,m,day] = String(d || '').split('-').map(Number); return y ? new Date(y,m-1,day,12).toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'}) : ''; };
+const todayKey = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })();
 const code = new URLSearchParams(location.search).get('c') || '';
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const INK = '#1d1420', IN = '#c73246';          // the QR before and after the scan
@@ -180,11 +182,12 @@ function drawGate() {
   seen('-');                                     // so the next scan gets its welcome again
   $('inside').hidden = true; $('gate').hidden = false;
   const t = pass.today;
+  const bookedDay = t && t.date && t.date !== todayKey ? ` on ${esc(dayLabel(t.date))}` : '';
   $('gate').innerHTML = `<div class="card" id="card">
       <div>${esc(pass.poolName || 'Pool')}</div><h1>${esc(pass.name)}</h1>
       <div>${pass.kind === 'guest' ? 'Guest pass' : 'Member'}${pass.memberNo ? ' · No. ' + esc(pass.memberNo) : ''}${pass.party > 1 ? ' · party of ' + Number(pass.party) : ''}</div>
       <div class="qr"><div id="qr-a"></div><div class="in-color" id="qr-b"></div></div>
-      <div class="hint" id="hint" role="status">${pass.ended === 'left' ? 'Thanks for coming. Show this to staff to come back in.' : pass.ended === 'time' ? 'Your visit time is up. Show this to staff to be scanned in again.' : ''}${pass.ended ? '' : `${t && t.seatLabel ? `${(t.seatLabels || [t.seatLabel]).filter(Boolean).length > 1 ? 'Chairs ' + (t.seatLabels || [t.seatLabel]).filter(Boolean).map(esc).join(', ') + ' are' : 'Chair ' + esc(t.seatLabel) + ' is'} booked for you${t.start ? ' from ' + esc(clock(t.start)) : ''}. ` : ''}Show this to staff at the gate. Once they scan it, this page opens up.`}</div>
+      <div class="hint" id="hint" role="status">${pass.ended === 'left' ? 'Thanks for coming. Show this to staff to come back in.' : pass.ended === 'time' ? 'Your visit time is up. Show this to staff to be scanned in again.' : ''}${pass.ended ? '' : `${t && t.seatLabel ? `${(t.seatLabels || [t.seatLabel]).filter(Boolean).length > 1 ? 'Chairs ' + (t.seatLabels || [t.seatLabel]).filter(Boolean).map(esc).join(', ') + ' are' : 'Chair ' + esc(t.seatLabel) + ' is'} booked for you${bookedDay}${t.start ? ' from ' + esc(clock(t.start)) : ''}. ` : ''}Show this to staff at the gate. Once they scan it, this page opens up.`}</div>
       ${pass.wallet ? `<a class="cta" href="/pass/${encodeURIComponent(code)}.pkpass">Add to Apple Wallet</a>` : ''}
       <div class="code">${esc(pass.code)}</div>
       <a class="plain" href="/mypass?switch=1">Not you? Sign in again</a></div>`;

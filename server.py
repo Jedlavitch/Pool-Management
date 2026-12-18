@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 import json, os, re, socket, threading, hashlib, hmac, base64, secrets, time, unicodedata, queue
+import smtplib, ssl, urllib.parse, urllib.request, urllib.error
+from email.message import EmailMessage
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 from datetime import datetime, timedelta
@@ -669,6 +671,61 @@ def phone_digits(s):
     """The last ten digits, or '' for anything too short to be a real number."""
     d = re.sub(r'\D', '', str(s or ''))[-10:]
     return d if len(d) == 10 else ''
+
+def send_booking_email(to, guest_name, pool_name, date_str, start, end, seat_labels, party, pass_url):
+    """Send a plain-text confirmation when SMTP has been configured."""
+    host, sender = os.environ.get('SMTP_HOST', ''), os.environ.get('SMTP_FROM') or os.environ.get('SMTP_USER', '')
+    if not host or not sender:
+        return False
+    msg = EmailMessage()
+    msg['Subject'] = f'Reservation confirmed at {pool_name}'
+    msg['From'], msg['To'] = sender, to
+    msg.set_content(
+        f"Hi {guest_name},\n\nYour chair reservation is confirmed.\n\n"
+        f"Pool: {pool_name}\nDate: {date_str}\nTime: {start}–{end}\n"
+        f"Chairs: {', '.join(seat_labels)}\nParty: {party}\n\n"
+        f"Show your QR pass when you arrive: {pass_url}\n\n"
+        "A staff member will check you in at the pool."
+    )
+    try:
+        port = int(os.environ.get('SMTP_PORT', '465' if os.environ.get('SMTP_USE_SSL') == '1' else '587'))
+        context = ssl.create_default_context()
+        if os.environ.get('SMTP_USE_SSL') == '1':
+            with smtplib.SMTP_SSL(host, port, timeout=8, context=context) as smtp:
+                if os.environ.get('SMTP_USER'):
+                    smtp.login(os.environ['SMTP_USER'], os.environ.get('SMTP_PASSWORD', ''))
+                smtp.send_message(msg)
+        else:
+            with smtplib.SMTP(host, port, timeout=8) as smtp:
+                smtp.starttls(context=context)
+                if os.environ.get('SMTP_USER'):
+                    smtp.login(os.environ['SMTP_USER'], os.environ.get('SMTP_PASSWORD', ''))
+                smtp.send_message(msg)
+        return True
+    except (OSError, ValueError, smtplib.SMTPException) as exc:
+        print(f'[booking email] delivery failed: {type(exc).__name__}', flush=True)
+        return False
+
+def send_booking_sms(to, pool_name, date_str, start, end, seat_labels, pass_url):
+    """Optional Twilio SMS, called only when the guest explicitly opts in."""
+    sid = os.environ.get('TWILIO_ACCOUNT_SID', '')
+    token = os.environ.get('TWILIO_AUTH_TOKEN', '')
+    sender = os.environ.get('TWILIO_FROM', '')
+    if not (sid and token and sender):
+        return False
+    body = (f'{pool_name} reservation confirmed: {date_str}, {start}–{end}; '
+            f"chairs {', '.join(seat_labels)}. Your QR pass: {pass_url}")
+    request = urllib.request.Request(
+        f'https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json',
+        data=urllib.parse.urlencode({'To': '+1' + to, 'From': sender, 'Body': body}).encode(),
+        headers={'Authorization': 'Basic ' + base64.b64encode(f'{sid}:{token}'.encode()).decode()},
+        method='POST')
+    try:
+        with urllib.request.urlopen(request, timeout=8) as response:
+            return 200 <= response.status < 300
+    except (OSError, urllib.error.URLError, urllib.error.HTTPError) as exc:
+        print(f'[booking SMS] delivery failed: {type(exc).__name__}', flush=True)
+        return False
 
 def name_words(s):
     """A name as plain lowercase words, so "O\u2019Brien" from a phone keyboard
@@ -1393,6 +1450,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({'ok': False, 'error': 'This pass is not valid.'}, 404); return
             pool = next((x for x in d.get('pools', []) if x['id'] == rec.get('poolId')), None)
             res = pass_booking(d, rec)
+            if not res:
+                today_str = datetime.now().strftime('%Y-%m-%d')
+                future = [r for r in d.get('reservations', [])
+                          if r.get('passId') == rec.get('id') and r.get('date', '') >= today_str
+                          and r.get('status') in ('reserved', 'active')]
+                res = min(future, key=lambda r: (r.get('date', ''), r.get('start', '')), default=None)
             here, until, ended = visit(d, rec)
             self.send_json({'ok': True, 'name': rec['name'], 'code': rec['code'],
                             'kind': rec.get('kind', 'member'), 'memberNo': rec.get('memberNo', ''),
@@ -1405,6 +1468,7 @@ class Handler(BaseHTTPRequestHandler):
                             'today': ({'seatId': res.get('seatId'), 'seatLabel': res.get('seatLabel', ''),
                                        'seatIds': reservation_seat_ids(res),
                                        'seatLabels': res.get('seatLabels') or [res.get('seatLabel', '')],
+                                       'date': res.get('date', ''),
                                        'start': res.get('start', ''),
                                        'status': res.get('status')} if res else None),
                             'checkedIn': here, 'ended': ended,
@@ -2445,13 +2509,15 @@ class Handler(BaseHTTPRequestHandler):
             # narrow: a named party, a real pool and published chairs only.
             phone = phone_digits(body.get('phone'))
             guest_name = short_text(body.get('guestName'), 60)
+            email = short_text(body.get('email'), 254).strip().lower()
+            sms_opt_in = body.get('smsOptIn') is True
             pool_id = _int_or_none(body.get('poolId'))
             date_str = body.get('date') or ''
             start, end = body.get('start') or '', body.get('end') or ''
             try: party = int(body.get('party') or 1)
             except (TypeError, ValueError): party = 0
-            if not guest_name or not phone:
-                self.send_json({'ok': False, 'error': 'Enter your name and a phone number with area code.'}, 400); return
+            if not guest_name or not phone or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]{2,}", email):
+                self.send_json({'ok': False, 'error': 'Enter your name, a valid email address and a phone number with area code.'}, 400); return
             client_ip = self.client_address[0]
             if too_many_bookings(client_ip):
                 self.send_json({'ok': False, 'error': 'Too many reservations from this connection in the last hour. Please try again later.'}, 429); return
@@ -2487,6 +2553,17 @@ class Handler(BaseHTTPRequestHandler):
             linked = next((x for x in data.get('passes', []) if x.get('active', True)
                            and x.get('poolId') == pool_id and phone_digits(x.get('phone')) == phone
                            and name_words(x.get('name')) == name_words(guest_name)), None)
+            if linked:
+                linked['email'] = email
+                pass_rec = linked
+            else:
+                pass_rec = {
+                    'id': ts(), 'poolId': pool_id, 'code': secrets.token_urlsafe(9),
+                    'name': guest_name, 'kind': 'guest', 'memberNo': '', 'party': party,
+                    'phone': phone, 'email': email, 'active': True, 'reservationPass': True,
+                    'created': datetime.now().strftime('%Y-%m-%d %H:%M'), 'lastScan': None,
+                }
+                data.setdefault('passes', []).append(pass_rec)
             res = {
                 'id': ts(), 'poolId': pool_id, 'seatId': seats[0]['id'],
                 'seatIds': [s['id'] for s in seats], 'seatLabel': labels[0], 'seatLabels': labels,
@@ -2494,13 +2571,19 @@ class Handler(BaseHTTPRequestHandler):
                 'date': date_str, 'start': start, 'end': end, 'status': 'reserved',
                 'empId': '', 'empName': 'Customer booking',
                 'created': datetime.now().strftime('%Y-%m-%d %H:%M'), 'checkedInAt': None,
-                'checkedOutAt': None, 'source': 'guest', 'passId': linked.get('id') if linked else None,
+                'checkedOutAt': None, 'source': 'guest', 'passId': pass_rec['id'], 'email': email,
             }
             data.setdefault('reservations', []).insert(0, res)
             note_booking(client_ip)
             save_data(data)
+            pass_url = self.base_url() + '/pass?c=' + urllib.parse.quote(pass_rec['code'], safe='')
+            email_sent = send_booking_email(email, guest_name, pool.get('name', 'Pool'), date_str,
+                                            start, end, labels, party, pass_url)
+            sms_sent = send_booking_sms(phone, pool.get('name', 'Pool'), date_str,
+                                        start, end, labels, pass_url) if sms_opt_in else False
             self.send_json({'ok': True, 'reservation': {'guestName': guest_name, 'date': date_str,
-                            'start': start, 'end': end, 'seatLabels': labels, 'party': party}})
+                            'start': start, 'end': end, 'seatLabels': labels, 'party': party},
+                            'passUrl': pass_url, 'emailSent': email_sent, 'smsSent': sms_sent})
 
         elif p == '/api/guest/pass':
             # A guest making their own pass. Off until a manager turns it on, and

@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#fff8ed"/>
 <title>Reserve a chair · Mar A Lavitch</title>
 <link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 header{padding:18px 20px;background:#fff;border-bottom:1px solid var(--edge);display:flex;align-items:center;gap:12px}header a{color:var(--purple-deep)}header h1{font-size:1.15rem;font-weight:600;margin:0;flex:1}
@@ -38,12 +39,22 @@ button{min-height:46px;padding:10px 15px;border:0;border-radius:9px;background:v
       <h2 style="font-size:1.05rem;margin:0 0 10px">Your details</h2>
       <div class="grid">
         <div><label for="name">Name</label><input id="name" maxlength="60" autocomplete="name" required/></div>
+        <div><label for="email">Email for confirmation</label><input id="email" type="email" maxlength="254" autocomplete="email" required/></div>
         <div><label for="phone">Phone</label><input id="phone" type="tel" autocomplete="tel" placeholder="Area code + number" required/></div>
       </div>
-      <p class="muted" style="margin:10px 0 0">We’ll use your name and phone to find the booking when you arrive. A staff member still checks you in.</p>
+      <label class="muted" style="display:flex;gap:9px;align-items:flex-start;margin:12px 0 0"><input id="sms-opt-in" type="checkbox" style="margin-top:2px"/><span>Also text me the confirmation and QR pass link.</span></label>
+      <p class="muted" style="margin:10px 0 0">We’ll email your confirmation and QR pass. A staff member still checks you in.</p>
       <div class="actions"><button id="book" type="submit" disabled>Reserve chairs</button><span id="book-status" class="status" role="status"></span></div>
     </section>
   </form>
+  <section id="confirmation" class="card hidden" aria-labelledby="confirmation-title">
+    <h2 id="confirmation-title" style="font-size:1.15rem;margin:0 0 8px">Your reservation is confirmed</h2>
+    <p id="confirmation-details" class="muted"></p>
+    <p id="delivery-status" class="status" role="status"></p>
+    <div id="pass-qr" class="qr" style="display:flex;justify-content:center;margin:18px auto;padding:14px;background:#fff;min-height:220px;width:248px"></div>
+    <a id="pass-link" class="back" href="#" target="_blank" rel="noopener">Open your QR pass</a>
+    <p class="muted">Save or screenshot this QR pass. It works for your advance reservation; staff will check you in when you arrive.</p>
+  </section>
 </main>
 <script>
 'use strict';
@@ -96,9 +107,18 @@ $('booking-form').onsubmit=async e=>{
   if (!seatIds.length) return;
   $('book').disabled=true; $('book-status').className='status'; $('book-status').textContent='Saving…';
   try {
-    const r=await (await fetch('/api/guest/reservation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({poolId:DATA.pool.id,seatIds,date:$('day').value,start:$('start').value,end:$('end').value,party:Number($('party').value),guestName:$('name').value,phone:$('phone').value})})).json();
+    const r=await (await fetch('/api/guest/reservation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({poolId:DATA.pool.id,seatIds,date:$('day').value,start:$('start').value,end:$('end').value,party:Number($('party').value),guestName:$('name').value,email:$('email').value,phone:$('phone').value,smsOptIn:$('sms-opt-in').checked})})).json();
     if (!r.ok) throw new Error(r.error||'Could not save the reservation.');
-    const b=r.reservation; $('book-status').className='status good'; $('book-status').textContent=`Reserved ${b.seatLabels.join(', ')} for ${b.date}, ${b.start}–${b.end}. Please check in with staff when you arrive.`;
+    const b=r.reservation; $('book-status').textContent=''; $('confirmation').classList.remove('hidden');
+    $('confirmation-details').textContent=`${b.seatLabels.join(', ')} · ${b.date} · ${b.start}–${b.end} · Party of ${b.party}`;
+    $('pass-link').href=r.passUrl; $('pass-qr').innerHTML='';
+    const passCode=new URL(r.passUrl,location.href).searchParams.get('c');
+    if (window.QRCode && passCode) new QRCode($('pass-qr'),{text:passCode,width:220,height:220,colorDark:'#1d1420',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
+    else $('pass-qr').textContent=`Pass code: ${passCode||'Open the QR pass link below.'}`;
+    const delivery=[];
+    delivery.push(r.emailSent?`Email confirmation sent to ${$('email').value.trim()}.`:'Your reservation is saved. Email delivery is not available right now; use the QR pass below.');
+    if ($('sms-opt-in').checked) delivery.push(r.smsSent?'Text confirmation sent.':'Text confirmations are not available right now.');
+    $('delivery-status').className='status '+(r.emailSent?'good':''); $('delivery-status').textContent=delivery.join(' ');
     checked=false; $('seats').querySelectorAll('input').forEach(x=>x.disabled=true); $('selection').textContent='';
   } catch(err) { $('book-status').className='status error'; $('book-status').textContent=err.message; await refreshAvailability(); }
 };

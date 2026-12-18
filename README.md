@@ -44,6 +44,7 @@ resolves its own LAN IP and `.local` hostname so you don't have to look either o
 
 **Seat scheduling**
 - Guests can check chair availability by date and time and reserve several chairs together
+- Every online reservation gets a QR guest pass immediately, including advance bookings. Guests receive an email confirmation when SMTP is configured; text confirmations are optional and sent only after the guest opts in.
 - Staff can add chairs to a booking from the deck map; checking a guest out also closes their pass view
 
 **Deck & point of sale**
@@ -90,6 +91,8 @@ The `Procfile` runs it as-is on Railway or anything Procfile-shaped.
 | `TZ` | Optional. A public deploy runs on US Eastern time unless this says otherwise. |
 | `SECRET_KEY` | Signs session cookies. Generated automatically if unset, but then it lives on the volume — set it explicitly to keep sessions alive across volume changes. |
 | `ADMIN_PASSWORD` | The way into a fresh deploy, before any employee has a password. Sign in as **Administrator**. |
+| `SMTP_HOST`, `SMTP_FROM` | Enables reservation confirmation email. Also set `SMTP_PORT` (defaults to 587), `SMTP_USER`, `SMTP_PASSWORD`, and optionally `SMTP_USE_SSL=1` for implicit TLS. |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Enables SMS confirmations for guests who check the text opt-in box. `TWILIO_FROM` is your Twilio sender number in E.164 format. |
 
 `RAILWAY_PUBLIC_DOMAIN` (set automatically) is also how the app knows it's public: it starts
 refusing blank passwords and marks the session cookie `Secure`.
