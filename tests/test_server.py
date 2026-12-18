@@ -12,7 +12,7 @@ fails = []
 
 def start(**extra):
     env = {k: v for k, v in os.environ.items() if k not in ('ADMIN_PASSWORD', 'SECRET_KEY', 'DATA_DIR', 'TZ')}
-    env.update(PORT=str(PORT), RAILWAY_PUBLIC_DOMAIN='pool.test', RAILWAY_VOLUME_MOUNT_PATH=VOL, **extra)
+    env.update(PORT=str(PORT), RAILWAY_PUBLIC_DOMAIN='pool.test', RAILWAY_VOLUME_MOUNT_PATH=VOL, PUSH_DRY_RUN='1', **extra)
     p = subprocess.Popen([sys.executable, os.path.join(ROOT, 'server.py')], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     for _ in range(80):
         try: call('/api/roster'); return p
@@ -39,7 +39,7 @@ try:
     s, r, _ = call('/api/employee', {'name': 'Guard', 'role': 'Lifeguard', 'password': 'x'}); ok('first account must be a manager', s == 400, r)
     s, r, boss = call('/api/employee', {'name': 'Boss', 'role': 'Manager', 'password': 'bosspw'})
     ok('first manager is signed in', s == 200 and boss and 'password' not in r['employee'], r); boss_id = r['employee']['id']
-    for f in ('data.json', '.secret', 'server.py', 'backups/x.json', '.git/config', 'README.md', '../data.json', 'photos/../data.json'):
+    for f in ('data.json', '.secret', '.vapid', 'webpush.py', 'server.py', 'backups/x.json', '.git/config', 'README.md', '../data.json', 'photos/../data.json'):
         ok(f'private file refused: {f}', call('/' + f, cookie=boss)[0] == 404)
     ok('front page is the home screen, not management', b'id="guests"' in call('/')[1])
     ok('management has its own address', b'page-title' in call('/maralavitchmanagement')[1])
@@ -110,6 +110,70 @@ try:
     ok('same name, different phone is not the same guest', scan(kim2['code'])['walkIn'])
     call('/api/pass/delete', {'id': ob['id']}, boss); ok('revoked pass stops working', call('/api/pass/public?c=' + ob['code'])[0] == 404 and not scan(ob['code'])['ok'] and sign('3015550134', "O'Brien")[0] == 404)
 
+    # Guests making their own pass, and what opens after the scan
+    own = lambda **k: (time.sleep(.01), call('/api/guest/pass', {'first': 'Ana', 'surname': 'Lopez', 'phone': '202 555 0177', 'party': 3, **k}))[1]
+    flip = lambda on, who=None: call('/api/experience', {'poolId': pid, 'selfPass': on}, who or boss)
+    ok('own passes are off at first', own()[0] == 403 and call('/api/guest/welcome')[1]['selfPass'] is False)
+    ok('guard cannot turn them on', flip(True, guard)[0] == 403)
+    flip(True); ok('manager turns them on', call('/api/guest/welcome')[1]['selfPass'] is True)
+    ok('own pass needs real details', own(phone='12')[0] == 400 and own(first='  ')[0] == 400)
+    s, r, _ = own(); mine = r['code']; ok('guest makes a pass', s == 200 and mine, r)
+    ok('asking twice gives the same pass', own()[1]['code'] == mine); ok('someone else on that number gets their own', own(surname='Reed')[1]['code'] != mine)
+    big = own(first='Big', surname='Group', phone='2025550178', party=900)[1]['code']
+    ok('a silly party size is capped', call('/api/pass/public?c=' + big)[1]['party'] == 12)
+    exp = lambda: call('/api/guest/experience?c=' + mine)
+    jpg = 'data:image/jpeg;base64,' + __import__('base64').b64encode(b'\xff\xd8\xff' + b'0' * 50).decode()
+    ok('guard cannot add photos or events', call('/api/gallery', {'poolId': pid, 'data': jpg}, guard)[0] == 403 and call('/api/event', {'poolId': pid, 'title': 'X', 'date': '2099-01-01'}, guard)[0] == 403)
+    s, r, _ = call('/api/gallery', {'poolId': pid, 'data': jpg, 'caption': 'Deck'}, boss); pic = r['photo']
+    ok('photo opens', call('/gallery/' + pic['file'])[0] == 200); ok('gallery cannot reach other files', all(call('/gallery/' + x)[0] == 404 for x in ('../data.json', 'x.jpg', '')))
+    ok('only pictures accepted', call('/api/gallery', {'poolId': pid, 'data': 'data:image/jpeg;base64,PGh0bWw+'}, boss)[0] == 400)
+    for t, day in (('Past', '2020-01-01'), ('Later', '2099-02-01'), ('Sooner', '2099-01-01')): time.sleep(.01); call('/api/event', {'poolId': pid, 'title': t, 'date': day, 'start': '18:00'}, boss)
+    ok('bad event date refused', call('/api/event', {'poolId': pid, 'title': 'X', 'date': '2099-13-40'}, boss)[0] == 400)
+    call('/api/experience', {'poolId': pid, 'info': {'about': 'Hello', 'notes': [{'title': 'Wi-Fi', 'text': 'Ask'}, {'title': ''}]}}, boss)
+    ok('saving information leaves the switch alone', call('/api/guest/welcome')[1]['selfPass'] is True)
+    ok('nothing opens before the scan', exp()[0] == 403 and call('/api/pass/public?c=' + mine)[1]['checkedIn'] is False)
+    scan(mine); s, r, _ = exp()
+    ok('the scan opens it', s == 200 and call('/api/pass/public?c=' + mine)[1]['checkedIn'] is True and [e['title'] for e in r['events']] == ['Sooner', 'Later'] and r['photos'][0]['caption'] == 'Deck' and r['info']['about'] == 'Hello' and len(r['info']['notes']) == 1, r)
+    old = json.load(open(os.path.join(VOL, 'data.json'))); old.pop('events'); old.pop('gallery'); boss = call('/api/restore', {'data': old}, boss)[2] or boss
+    r = exp()[1]; ok('an older backup keeps photos and events', len(r['photos']) == 1 and len(r['events']) == 2, r)
+    call('/api/gallery/delete', {'id': pic['id']}, boss); ok('removed photo is gone', call('/gallery/' + pic['file'])[0] == 404)
+    flip(False); ok('turning it off stops new passes but not old ones', own(surname='New')[0] == 403 and exp()[0] == 200)
+
+    # Alerts on guests' phones
+    phone = 'https://web.push.apple.com/abc123'; sub = lambda e=phone, c=None: call('/api/guest/push', {'code': c or mine, 'endpoint': e})[0]
+    ok('only real push services accepted', all(sub(e) == 400 for e in ('http://web.push.apple.com/x', 'https://127.0.0.1/x', 'https://evil.com/.push.apple.com', 'https://fcm.googleapis.com@evil.com/x', 'https://fcm.googleapis.com:8080/x', None)))
+    ok('alerts need a real pass', sub(c='nope') == 404 and sub() == 200 and sub() == 200)
+    notes = lambda: call('/api/guest/notices', {'endpoint': phone})[1].get('notices')
+    r = call('/api/data', cookie=boss)[1]; ok('phone addresses stay on the server', r['push_count'] == 1 and phone not in json.dumps(r))
+    ok('guard cannot message guests', call('/api/guest-message', {'poolId': pid, 'title': 'a', 'text': 'b'}, guard)[0] == 403)
+    r = call('/api/guest-message', {'poolId': pid, 'title': 'Closing', 'text': 'At 4', 'to': 'here'}, boss)[1]; n = notes()
+    ok('manager message arrives', r['phones'] == 1 and n[0]['title'] == 'Closing' and n[0]['url'] == '/pass?c=' + mine, (r, n))
+    ok('asking again repeats the last one', len(notes()) == 1); ok('a stranger gets nothing', call('/api/guest/notices', {})[0] == 404)
+    time.sleep(.01); chip = call('/api/menu', {'poolId': pid, 'name': 'Chips', 'price': 3}, boss)[1]['item']['id']
+    call('/api/layout', {'poolId': pid, 'seats': [{'id': 77, 'type': 'lounger', 'label': 'Z1', 'x': 9, 'y': 9}]}, boss); seat = call(f'/api/guest/menu?pool={pid}')[1]['seats'][0]['id']
+    o = call('/api/guest/order', {'poolId': pid, 'seatId': seat, 'passCode': mine, 'items': [{'menuId': chip, 'qty': 1}]})[1]['order']
+    for st in ('preparing', 'ready', 'preparing', 'ready'): call('/api/order/kitchen', {'id': o['id'], 'kitchen': st}, boss)
+    n = notes(); ok('told once when the order is ready', [x['title'] for x in n] == ['Your order is on the way'] and 'Z1' in n[0]['text'], n)
+    saved = json.load(open(os.path.join(VOL, 'data.json'))); now = datetime.now(); tmp = tempfile.mkdtemp()
+    saved['events'] = [{'id': 1, 'poolId': pid, 'title': t, 'date': now.strftime('%Y-%m-%d'), 'start': s} for t, s in (('Soon', '12:20'), ('Much later', '18:00'), ('Over', '11:00'))]
+    for x in saved['passes']: x['lastScan'] = now.strftime('%Y-%m-%d 09:00')
+    json.dump(saved, open(os.path.join(tmp, 'data.json'), 'w'))
+    prog = '''import server, webpush, json, subprocess, os
+from datetime import datetime
+t = datetime.now().replace(hour=12, minute=0); server.announce_events(t); server.announce_events(t)
+print([n['title'] for n in server.load_data()['push_subs'][0]['notices'] if n['tag'].startswith('event')])
+k = 0xC9AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721
+print(webpush.sign(k, b'sample').hex())
+print(oct(os.stat(os.path.join(server.DATA_DIR, '.vapid')).st_mode & 0o777))'''
+    out = subprocess.run([sys.executable, '-c', prog], cwd=ROOT, env={**os.environ, 'DATA_DIR': tmp, 'PUSH_DRY_RUN': '1'}, capture_output=True, text=True); L = out.stdout.strip().split('\n')[-3:]; shutil.rmtree(tmp)
+    ok('event about to start is announced once', L[0] == "['Soon']", out.stdout + out.stderr)
+    ok('push signature matches the published test (RFC 6979)', L[1:2] == ['efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8'], L); ok('push key is private', L[2:] == ['0o600'], L)
+    call('/api/guest/push/off', {'endpoint': phone}); ok('turning alerts off works', call('/api/guest/notices', {'endpoint': phone})[0] == 404)
+
+    web = lambda q='': call('/guest.webmanifest' + q)[1]['start_url']
+    ok('saved app opens the pass it was saved from', web('?c=' + mine) == '/pass?c=' + mine and web() == '/' and web('?c=//evil.com/x') == '/')
+    ok('install script is served', call('/install.js')[0] == 200)
+
     inv = lambda **k: call('/api/inventory', {'poolId': pid, **k}, boss)[1]['item']['id']
     vodka, can = inv(name='Vodka', unit='oz', qty=10, low=5), inv(name='Cola', unit='can', qty=3)
     menu = lambda **k: (time.sleep(.01), call('/api/menu', {'poolId': pid, **k}, boss))[1][1]['item']['id']
@@ -136,6 +200,12 @@ try:
     call('/api/order/void', {'id': fid}, boss); ok('void after making keeps stock gone', stock()['Vodka'] == 6, stock())
     s, r, _ = call('/api/order', {'poolId': pid, 'items': [{'menuId': cola, 'qty': 1}, {'menuId': burger, 'qty': 1}], 'holdOpen': True, 'empName': 'Boss'}, boss); oid = r['order']['id']
     r = call('/api/order/kitchen', {'id': oid, 'kitchen': 'ready', 'station': 'bar'}, boss)[1]['order']
+    call('/api/menu/bulk', {'poolId': pid, 'items': [{'name': 'Mudslide', 'category': 'Frozen', 'price': 0, 'station': 'bar', 'alcohol': True, 'noOrder': True}]}, boss)
+    mud = next(m for m in call(f'/api/guest/menu?pool={pid}&station=bar')[1]['menu'] if m['name'] == 'Mudslide')
+    ok('a drink with no price is there to read', mud['noOrder'] and mud['alcohol'] and mud['station'] == 'bar', mud)
+    s, x, _ = order([(mud['id'], 1)], is21=True); ok('but cannot be ordered for free', s == 409 and "can't be ordered online" in x['error'], x)
+    call('/api/menu/update', {'id': mud['id'], 'price': '12', 'noOrder': False}, boss)
+    s, x, _ = order([(mud['id'], 1)], is21=True); ok('it can once a manager prices it', s == 200 and x['order']['subtotal'] == 1200, x)
     ok('drink ready does not finish the burger', r['kitchen'] == 'new' and r['prep'] == {'kitchen': 'new', 'bar': 'ready'}, r)
     call('/api/inventory/adjust', {'id': can, 'mode': 'receive', 'amount': 24}, boss); call('/api/inventory/adjust', {'id': vodka, 'mode': 'count', 'amount': 25.4}, boss)
     ok('receive and count', stock() == {'Vodka': 25.4, 'Cola': 24}, stock())
@@ -143,6 +213,16 @@ try:
 
     srv.kill(); srv.wait(); srv = start()
     ok('everything is still there after a restart', stock() == {'Vodka': 25.4, 'Cola': 24} and len(call('/api/roster')[1]['employees']) == 2, stock())
+    bar = {m['name']: m for m in call(f'/api/guest/menu?pool={pid}&station=bar')[1]['menu']}; lem, marg = bar['House Lemonade'], bar['Margarita']
+    ok('the printed menu is there to order', sum(1 for m in bar.values() if m['options'] or m['name'] in ('Mudslide', 'Gin & Tonic', "Bee's Knees")) == 16, list(bar))
+    call('/api/bar/open', {'poolId': pid, 'open': True}, boss)
+    drink = lambda items, **k: call('/api/guest/order', {'poolId': pid, 'pickup': True, 'guestName': 'Ann', 'items': items, **k})
+    s, x, _ = drink([{'menuId': lem['id'], 'qty': 1, 'choices': [1, 0]}]); ok('plain sparkling lemonade needs no ID', s == 200 and x['order']['items'][0]['note'] == 'Sparkling, No alcohol' and not x['order']['alcohol'], x)
+    s, x, _ = drink([{'menuId': lem['id'], 'qty': 1, 'choices': [1, 1]}]); ok('vodka in it does', s == 403, x)
+    s, x, _ = drink([{'menuId': marg['id'], 'qty': 2, 'choices': [0, 1]}]); ok('an alcohol-free margarita does not', s == 200 and 'Alcohol-free' in x['order']['items'][0]['note'], x)
+    ok('odd choices count as the default', drink([{'menuId': marg['id'], 'qty': 1, 'choices': [0, 99]}])[0] == 403 and drink([{'menuId': marg['id'], 'qty': 1, 'choices': 'x'}])[0] == 403)
+    call('/api/menu/delete', {'id': marg['id']}, boss); srv.kill(); srv.wait(); srv = start()
+    ok('a drink the manager removes stays removed', 'Margarita' not in [m['name'] for m in call(f'/api/guest/menu?pool={pid}&station=bar')[1]['menu']])
     ok('still signed in after a restart', call('/api/me', cookie=boss)[0] == 200)
     snap = json.load(open(os.path.join(VOL, 'data.json')))
     ok('junk restore refused', call('/api/restore', {'data': {'a': 1}}, boss)[0] == 400); ok('guard cannot restore', call('/api/restore', {'data': snap}, guard)[0] == 403)

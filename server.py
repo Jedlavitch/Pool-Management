@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-import json, os, re, socket, threading, hashlib, hmac, base64, secrets, time, unicodedata
+import json, os, re, socket, threading, hashlib, hmac, base64, secrets, time, unicodedata, queue
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
-from datetime import datetime
+from datetime import datetime, timedelta
+import drinks
+import webpush
 
 # Serializes writes so concurrent requests can't corrupt or lose each other's
 # updates once the server handles requests on multiple threads.
@@ -58,6 +60,7 @@ def _find_data_dir():
 DATA_DIR, STORAGE_IS_PERSISTENT = _find_data_dir()
 DATA_FILE  = os.path.join(DATA_DIR, 'data.json')
 PHOTOS_DIR = os.path.join(DATA_DIR, 'photos')
+GALLERY_DIR = os.path.join(DATA_DIR, 'gallery')   # pictures guests see, unlike PHOTOS_DIR
 
 # ══ Authentication ═════════════════════════════════════════════════════════
 # Everything past the sign-in screen is staff data — names, phone numbers,
@@ -229,7 +232,12 @@ PUBLIC_API = ('/api/roster', '/api/auth', '/api/logout', '/api/guest/signin',
               # A guest's own pass. The code in the URL is the credential, and
               # the answer is one household's name and today's chair — nothing
               # about anyone else.
-              '/api/pass/public')
+              '/api/pass/public',
+              # Making one's own pass, when a manager allows it, and what opens
+              # once staff have scanned it.
+              '/api/guest/welcome', '/api/guest/pass', '/api/guest/experience',
+              # Turning notifications on and off, and a phone asking what to show.
+              '/api/guest/push', '/api/guest/push/off', '/api/guest/notices')
 
 # Routes that change who can get in, or expose the whole club at once.
 MANAGEMENT_API = (
@@ -246,6 +254,7 @@ MANAGEMENT_API = (
     '/api/inventory', '/api/inventory/delete',
     '/api/shift-request/update', '/api/break', '/api/break/delete',
     '/api/tag', '/api/tag/delete', '/api/pool_status',
+    '/api/experience', '/api/event', '/api/event/delete', '/api/gallery', '/api/gallery/delete', '/api/guest-message',
 )
 
 # ── Kitchen display devices ────────────────────────────────────────────────
@@ -410,11 +419,12 @@ STORAGE_WARNING = storage_warning()
 def default_data():
     return {'employees': [], 'chemicals': [], 'shifts': [], 'punches': [], 'announcements': [], 'resources': [], 'pool_status': 'open', 'shift_requests': [], 'notifications': [], 'shift_confirmations': {}, 'pools': [], 'breaks': [],
             'menu': [], 'layouts': [], 'reservations': [], 'orders': [], 'waitlist': [],
-            'kds_devices': [], 'passes': [], 'inventory': [], 'inventory_log': [], 'tags': []}
+            'kds_devices': [], 'passes': [], 'inventory': [], 'inventory_log': [], 'tags': [],
+            'events': [], 'gallery': [], 'push_subs': []}
 
 # Entities that belong to a single pool and carry a poolId
 POOL_SCOPED = ('shifts', 'chemicals', 'punches', 'announcements', 'resources', 'shift_requests', 'notifications', 'breaks',
-               'menu', 'layouts', 'reservations', 'orders', 'waitlist', 'kds_devices', 'passes', 'inventory', 'inventory_log', 'tags')
+               'menu', 'layouts', 'reservations', 'orders', 'waitlist', 'kds_devices', 'passes', 'inventory', 'inventory_log', 'tags', 'events', 'gallery', 'push_subs')
 
 # ── NFC tags at the pool ────────────────────────────────────────────────────
 # Each tag holds a link, /t/<token>. Tapping it trades the token for a pass that
@@ -657,6 +667,98 @@ def pass_booking(data, rec, pool_id=None):
             or next((r for r in loose if name and name_words(r.get('guestName')) == name
                      and not (phone and phone_digits(r.get('phone')))), None))
 
+def checked_in_today(rec, booking):
+    """Has staff scanned this pass today, or seated its booking?"""
+    return (rec.get('lastScan') or '').startswith(datetime.now().strftime('%Y-%m-%d')) \
+        or bool(booking and booking.get('status') == 'active')
+
+def find_pass(data, phone, surname):
+    """The live pass for a phone number and surname, or None. Whole words only:
+    a single letter must not pass for a surname."""
+    words = set(name_words(surname))
+    if not phone or not words:
+        return None
+    return next((x for x in data.get('passes', []) if x.get('active', True)
+                 and phone_digits(x.get('phone')) == phone and words <= set(name_words(x.get('name')))), None)
+
+# ── Notifications on guests' phones ────────────────────────────────────────
+# Guests opt in from their pass. Messages wait here under each subscription; the
+# push itself is an empty nudge (see webpush.py) and the phone then collects them.
+PUSH_KEY = webpush.load_key(os.path.join(DATA_DIR, '.vapid'))
+PUSH_CONTACT = 'https://' + (os.environ.get('PUBLIC_DOMAIN') or 'www.maralavitch.org')
+PUSH_QUEUE = queue.Queue()
+EVENT_NOTICE_MINUTES = 30
+
+def tell_guests(data, pass_ids, title, text, tag, url=None):
+    """Leave a message for these passes and queue the nudges. The caller saves
+    `data`. Returns how many phones it goes to."""
+    codes = {x['id']: x['code'] for x in data.get('passes', []) if x.get('active', True) and x['id'] in pass_ids}
+    n = 0
+    for s in data.get('push_subs', []):
+        if s.get('passId') in codes:
+            s['notices'] = (s.get('notices') or [])[-4:] + [{
+                'title': title, 'text': text, 'tag': tag, 'at': int(time.time()),
+                'url': url or '/pass?c=' + codes[s['passId']]}]
+            PUSH_QUEUE.put(s['endpoint']); n += 1
+    return n
+
+def push_loop():
+    while True:
+        endpoint = PUSH_QUEUE.get()
+        try:
+            if os.environ.get('PUSH_DRY_RUN'):
+                continue
+            status = webpush.wake(endpoint, PUSH_KEY, PUSH_CONTACT)
+            if status in (404, 410):     # they turned it off or removed the app
+                with _DATA_LOCK:
+                    d = load_data()
+                    d['push_subs'] = [s for s in d['push_subs'] if s.get('endpoint') != endpoint]
+                    save_data(d)
+            elif not 200 <= status < 300:
+                print(f'[push] {webpush.urlparse(endpoint).hostname} answered {status}', flush=True)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+
+def announce_events(now=None):
+    """Tell guests who are here about anything starting within the half hour."""
+    now = now or datetime.now()
+    with _DATA_LOCK:
+        d = load_data(); told = False
+        for e in d['events']:
+            if e.get('told') or e.get('date') != now.strftime('%Y-%m-%d') or not e.get('start'):
+                continue
+            left = datetime.strptime(e['date'] + e['start'], '%Y-%m-%d%H:%M') - now
+            if timedelta(0) <= left <= timedelta(minutes=EVENT_NOTICE_MINUTES):
+                e['told'] = told = True
+                h, m = map(int, e['start'].split(':'))
+                at = f"{h % 12 or 12}:{m:02d} {'AM' if h < 12 else 'PM'}"
+                here = {x['id'] for x in d['passes'] if x.get('poolId') == e.get('poolId') and checked_in_today(x, pass_booking(d, x))}
+                tell_guests(d, here, e['title'], f"Starts at {at}" + (f", {e['place']}" if e.get('place') else ''), f"event-{e['id']}")
+        if told:
+            save_data(d)
+
+def event_loop():
+    while True:
+        time.sleep(60)
+        try:
+            announce_events()
+        except Exception:
+            import traceback
+            traceback.print_exc()
+
+def is_day(s):
+    try:
+        return bool(re.fullmatch(r'\d{4}-\d{2}-\d{2}', s)) and bool(datetime.strptime(s, '%Y-%m-%d'))
+    except (TypeError, ValueError):
+        return False
+
+def is_clock(s):
+    return isinstance(s, str) and bool(re.fullmatch(r'([01]\d|2[0-3]):[0-5]\d', s))
+
+def short_text(v, n):
+    return str(v or '').strip()[:n]
+
 def _guest_view(o):
     """The slice of an order its own guest may see — no staff names, no
     takings, no other tickets."""
@@ -784,7 +886,7 @@ def guess_mime(path):
 # backups and the key that signs sessions. Pages have their own routes.
 STATIC_FILES = frozenset((
     'theme.css', 'logo.png', 'logo-line.png', 'pool-and-bar.png', 'icon-180.png', 'icon-512.png',
-    'app-url.js', 'jsQR.js', 'pos-shared.js', 'standalone.js', 'starter-data.js',
+    'app-url.js', 'install.js', 'jsQR.js', 'pos-shared.js', 'standalone.js', 'starter-data.js',
 ))
 
 
@@ -1114,6 +1216,7 @@ class Handler(BaseHTTPRequestHandler):
                           'category': m.get('category', 'General'), 'emoji': m.get('emoji', ''),
                           'desc': m.get('desc', ''), 'taxable': m.get('taxable', True),
                           'station': station_of(m), 'alcohol': bool(m.get('alcohol')),
+                          'noOrder': bool(m.get('noOrder')), 'options': m.get('options') or [],
                           'soldOut': bool(stock_short(d, stock_needed({m['id']: m}, [{'menuId': m['id'], 'qty': 1}])))}
                          for m in d.get('menu', [])
                          if m.get('poolId') == pool_id and m.get('active') is not False
@@ -1210,7 +1313,51 @@ class Handler(BaseHTTPRequestHandler):
                             'today': ({'seatId': res.get('seatId'), 'seatLabel': res.get('seatLabel', ''),
                                        'start': res.get('start', ''),
                                        'status': res.get('status')} if res else None),
+                            'checkedIn': checked_in_today(rec, res),
                             'wallet': PKPASS_READY})
+        elif p == '/api/guest/welcome':
+            # Which pool, if any, lets guests make their own pass.
+            pool = next((x for x in load_data().get('pools', []) if x.get('self_pass')), None)
+            self.send_json({'ok': True, 'selfPass': bool(pool)})
+        elif p == '/api/guest/experience':
+            # Opens only for a pass staff have scanned today.
+            code = parse_qs(urlparse(self.path).query).get('c', [''])[0]
+            d = load_data()
+            rec = next((x for x in d.get('passes', []) if x.get('code') == code), None)
+            if not rec or not rec.get('active', True):
+                self.send_json({'ok': False, 'error': 'This pass is not valid.'}, 404); return
+            if not checked_in_today(rec, pass_booking(d, rec)):
+                self.send_json({'ok': False, 'error': 'Ask a member of staff to scan your pass first.'}, 403); return
+            pid = rec.get('poolId')
+            pool = next((x for x in d.get('pools', []) if x['id'] == pid), None) or {}
+            info = pool.get('experience') or {}
+            today_str = datetime.now().strftime('%Y-%m-%d')
+            self.send_json({
+                'ok': True, 'today': today_str, 'pushKey': webpush.public_key(PUSH_KEY),
+                'pool': {'name': pool.get('name', ''), 'address': pool.get('address', ''),
+                         'status': pool.get('status', 'open'), 'bar_open': bool(pool.get('bar_open'))},
+                'info': {'notes': [], **info},
+                'photos': [{'file': g['file'], 'caption': g.get('caption', '')}
+                           for g in d.get('gallery', []) if g.get('poolId') == pid],
+                'events': sorted([{k: e.get(k, '') for k in ('id', 'title', 'date', 'start', 'end', 'place', 'desc')}
+                                  for e in d.get('events', [])
+                                  if e.get('poolId') == pid and e.get('date', '') >= today_str],
+                                 key=lambda e: (e['date'], e['start']))[:30],
+            })
+        elif p.startswith('/gallery/'):
+            fname = p[9:]
+            path = os.path.join(GALLERY_DIR, fname)
+            if not re.fullmatch(r'[0-9a-f]{24}\.jpg', fname) or not os.path.isfile(path):
+                self.send_response(404); self.send_header('Content-Length', '0'); self.end_headers(); return
+            with open(path, 'rb') as f:
+                body = f.read()
+            self.send_response(200)
+            self.send_header('Content-Type', 'image/jpeg')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('Cache-Control', 'public, max-age=604800')
+            self.send_header('Content-Length', len(body))
+            self.end_headers()
+            self.wfile.write(body)
         elif p == '/api/backups':
             self.send_json({'ok': True, 'backups': list_backups()[:60],
                             'dir': BACKUP_DIR, 'ephemeral': bool(STORAGE_WARNING)})
@@ -1244,6 +1391,23 @@ class Handler(BaseHTTPRequestHandler):
             serve_file(self, 'recover.html')
         elif p == '/manifest.json':
             serve_file(self, 'manifest.json', 'application/manifest+json')
+        elif p == '/guest.webmanifest':
+            # What a guest's phone saves. Separate from the staff app, and from a
+            # pass page it opens straight to that pass.
+            code = parse_qs(urlparse(self.path).query).get('c', [''])[0]
+            start = '/pass?c=' + code if re.fullmatch(r'[\w-]{6,40}', code, re.ASCII) else '/'
+            body = json.dumps({
+                'id': '/guest', 'name': 'Mar A Lavitch', 'short_name': 'Mar A Lavitch',
+                'start_url': start, 'scope': '/', 'display': 'standalone',
+                'background_color': '#fff8ed', 'theme_color': '#fff8ed',
+                'icons': [{'src': '/icon-180.png', 'sizes': '180x180', 'type': 'image/png'},
+                          {'src': '/icon-512.png', 'sizes': '512x512', 'type': 'image/png'}]}).encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/manifest+json')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', len(body))
+            self.end_headers()
+            self.wfile.write(body)
         elif p == '/sw.js':
             serve_file(self, 'sw.js', 'application/javascript')
         elif p == '/api/data':
@@ -1258,6 +1422,8 @@ class Handler(BaseHTTPRequestHandler):
             # would let a guard pose as the kitchen.
             # The stock log is long and only the bar page reads it.
             out.pop('inventory_log', None)
+            # Where guests' phones are reached is nobody's business but the server's.
+            out['push_count'] = len(out.pop('push_subs', []))
             out['orders'] = [{k: v for k, v in o.items() if k != 'guestToken'}
                              for o in d.get('orders', [])]
             user = self.current_user()
@@ -1973,6 +2139,8 @@ class Handler(BaseHTTPRequestHandler):
             body.setdefault('active', True)
             body['station'] = station_of(body)
             body['alcohol'] = bool(body.get('alcohol'))
+            body['noOrder'] = bool(body.get('noOrder'))
+            body.pop('options', None)           # only the printed drinks come with choices
             body['recipe'] = clean_recipe(data, body.get('poolId'), body.get('recipe'))
             data.setdefault('menu', []).append(body)
             save_data(data)
@@ -1987,7 +2155,7 @@ class Handler(BaseHTTPRequestHandler):
                     item[k] = (body[k] or '').strip()
             if 'price' in body:
                 item['price'] = to_cents(body['price'])
-            for k in ('taxable', 'active', 'alcohol'):
+            for k in ('taxable', 'active', 'alcohol', 'noOrder'):
                 if k in body:
                     item[k] = bool(body[k])
             if 'station' in body:
@@ -2016,6 +2184,8 @@ class Handler(BaseHTTPRequestHandler):
                     'price': to_cents(it.get('price')), 'category': it.get('category') or 'General',
                     'emoji': it.get('emoji', ''), 'desc': it.get('desc', ''),
                     'taxable': bool(it.get('taxable', True)), 'active': True,
+                    'station': station_of(it), 'alcohol': bool(it.get('alcohol')),
+                    'noOrder': bool(it.get('noOrder')), 'recipe': [],
                 })
             data.setdefault('menu', []).extend(added)
             save_data(data)
@@ -2129,19 +2299,158 @@ class Handler(BaseHTTPRequestHandler):
             # refusal is identical either way so it can't be used to probe which
             # numbers belong to members.
             phone = phone_digits(body.get('phone'))
-            surname = name_words(body.get('surname'))
-            if not phone or not surname:
+            if not phone or not name_words(body.get('surname')):
                 self.send_json({'ok': False, 'error': 'Enter the phone number and surname on your membership.'}, 400); return
-            hit = None
-            for x in data.get('passes', []):
-                if not x.get('active', True):
-                    continue
-                # Whole words only: a single letter must not pass for a surname.
-                if phone_digits(x.get('phone')) == phone and set(surname) <= set(name_words(x.get('name'))):
-                    hit = x; break
+            hit = find_pass(data, phone, body.get('surname'))
             if not hit:
                 self.send_json({'ok': False, 'error': "We couldn't match that. Check with the front desk — they can send your pass again."}, 404); return
             self.send_json({'ok': True, 'code': hit['code'], 'name': hit['name']})
+
+        elif p == '/api/guest/pass':
+            # A guest making their own pass. Off until a manager turns it on, and
+            # it gets nobody in by itself: staff still scan it at the gate.
+            pool = next((x for x in data.get('pools', []) if x.get('self_pass')), None)
+            if not pool:
+                self.send_json({'ok': False, 'error': 'Please ask the front desk for a pass.'}, 403); return
+            first, last = short_text(body.get('first'), 40), short_text(body.get('surname'), 40)
+            phone = phone_digits(body.get('phone'))
+            if not name_words(first) or not name_words(last) or not phone:
+                self.send_json({'ok': False, 'error': 'Enter your first name, surname and phone number with area code.'}, 400); return
+            # Already have one? Same answer as signing in, so nobody ends up with two.
+            # Anyone else's number simply gets a separate pass, which gives nothing away.
+            rec = find_pass(data, phone, last)
+            if not rec:
+                # The whole pool shares one Wi-Fi address, so this is generous.
+                key = self.client_key(p)
+                if too_many_fails(key, 60):
+                    self.send_json({'ok': False, 'error': 'Too many new passes just now. Wait ten minutes, or ask the front desk.'}, 429); return
+                note_fail(key)
+                rec = {'id': ts(), 'poolId': pool['id'], 'code': secrets.token_urlsafe(9),
+                       'name': f'{first} {last}', 'kind': 'guest', 'memberNo': '',
+                       'party': max(1, min(12, _int_or_none(body.get('party')) or 1)),
+                       'phone': short_text(body.get('phone'), 30), 'active': True, 'selfMade': True,
+                       'created': datetime.now().strftime('%Y-%m-%d %H:%M'), 'lastScan': None}
+                data.setdefault('passes', []).append(rec)
+                save_data(data)
+            self.send_json({'ok': True, 'code': rec['code']})
+
+        elif p == '/api/guest/push':
+            rec = next((x for x in data.get('passes', []) if x.get('code') == body.get('code') and x.get('active', True)), None)
+            end = body.get('endpoint')
+            if not rec:
+                self.send_json({'ok': False, 'error': 'This pass is not valid.'}, 404); return
+            if not webpush.good_endpoint(end):
+                self.send_json({'ok': False, 'error': "Notifications don't work in this browser."}, 400); return
+            subs = [s for s in data['push_subs'] if s.get('endpoint') != end]
+            mine = [s for s in subs if s.get('passId') == rec['id']][-4:]      # five phones to a pass
+            data['push_subs'] = [s for s in subs if s.get('passId') != rec['id']] + mine + [
+                {'id': ts(), 'poolId': rec.get('poolId'), 'passId': rec['id'], 'endpoint': end, 'notices': []}]
+            save_data(data)
+            self.send_json({'ok': True})
+
+        elif p == '/api/guest/push/off':
+            data['push_subs'] = [s for s in data['push_subs'] if s.get('endpoint') != body.get('endpoint')]
+            save_data(data)
+            self.send_json({'ok': True})
+
+        elif p == '/api/guest/notices':
+            # The address a push service gave the phone is long and secret, so
+            # knowing it is proof enough. A repeat ask gets the last message
+            # again, because a phone that shows nothing loses the right to ask.
+            s = next((s for s in data['push_subs'] if body.get('endpoint') and s.get('endpoint') == body['endpoint']), None)
+            if not s:
+                self.send_json({'ok': False, 'error': 'Not found'}, 404); return
+            every = [n for n in s.get('notices') or [] if time.time() - n['at'] < 12 * 3600]
+            fresh = [n for n in every if not n.get('seen')] or every[-1:]
+            out = [{k: n[k] for k in ('title', 'text', 'tag', 'url')} for n in fresh]
+            for n in every: n['seen'] = True
+            s['notices'] = every
+            save_data(data)
+            self.send_json({'ok': True, 'notices': out})
+
+        elif p == '/api/guest-message':
+            title, text = short_text(body.get('title'), 60), short_text(body.get('text'), 180)
+            if not title or not text:
+                self.send_json({'ok': False, 'error': 'Write a title and a message.'}, 400); return
+            to = {x['id'] for x in data['passes'] if x.get('poolId') == body.get('poolId')
+                  and (body.get('to') == 'all' or checked_in_today(x, pass_booking(data, x)))}
+            n = tell_guests(data, to, title, text, f'note-{ts()}')
+            save_data(data)
+            self.send_json({'ok': True, 'phones': n})
+
+        # ── What guests see once they are in ───────────────────────────────
+        elif p == '/api/experience':
+            pool = next((x for x in data.get('pools', []) if x['id'] == body.get('poolId')), None)
+            if not pool:
+                self.send_json({'ok': False, 'error': 'Unknown pool'}, 404); return
+            if 'selfPass' in body:
+                # One front door, so one pool at a time takes self-made passes.
+                for x in data['pools']:
+                    x['self_pass'] = x is pool and body['selfPass'] is True
+            if isinstance(body.get('info'), dict):
+                i = body['info']
+                notes = i.get('notes') if isinstance(i.get('notes'), list) else []
+                pool['experience'] = {
+                    'about': short_text(i.get('about'), 2000), 'hours': short_text(i.get('hours'), 600),
+                    'phone': short_text(i.get('phone'), 40),
+                    'notes': [{'title': short_text(n.get('title'), 80), 'text': short_text(n.get('text'), 1000)}
+                              for n in notes[:20] if isinstance(n, dict) and short_text(n.get('title'), 80)]}
+            save_data(data)
+            self.send_json({'ok': True, 'pool': pool})
+
+        elif p == '/api/event':
+            title, day = short_text(body.get('title'), 100), body.get('date')
+            if not title or not is_day(day):
+                self.send_json({'ok': False, 'error': 'An event needs a name and a date.'}, 400); return
+            if not any(x['id'] == body.get('poolId') for x in data['pools']):
+                self.send_json({'ok': False, 'error': 'Unknown pool'}, 404); return
+            rec = next((e for e in data['events'] if e['id'] == body.get('id')), None)
+            if not rec:
+                rec = {'id': ts()}
+                data['events'].append(rec)
+            if (rec.get('date'), rec.get('start')) != (day, body.get('start') or ''):
+                rec['told'] = False      # moved, so it is worth announcing again
+            rec.update(poolId=body['poolId'], title=title, date=day,
+                       start=body['start'] if is_clock(body.get('start')) else '',
+                       end=body['end'] if is_clock(body.get('end')) else '',
+                       place=short_text(body.get('place'), 80), desc=short_text(body.get('desc'), 1000))
+            save_data(data)
+            self.send_json({'ok': True, 'event': rec})
+
+        elif p == '/api/event/delete':
+            data['events'] = [e for e in data['events'] if e['id'] != body.get('id')]
+            save_data(data)
+            self.send_json({'ok': True})
+
+        elif p == '/api/gallery':
+            if not any(x['id'] == body.get('poolId') for x in data['pools']):
+                self.send_json({'ok': False, 'error': 'Unknown pool'}, 404); return
+            if sum(g.get('poolId') == body['poolId'] for g in data['gallery']) >= 40:
+                self.send_json({'ok': False, 'error': 'That is 40 photos. Remove one first.'}, 400); return
+            try:
+                img = base64.b64decode(str(body.get('data') or '').split(',')[-1], validate=True)
+            except ValueError:
+                img = b''
+            if not img.startswith(b'\xff\xd8\xff') or len(img) > 4 * 1024 * 1024:
+                self.send_json({'ok': False, 'error': 'That picture could not be used. Try another one.'}, 400); return
+            os.makedirs(GALLERY_DIR, exist_ok=True)
+            rec = {'id': ts(), 'poolId': body['poolId'], 'file': secrets.token_hex(12) + '.jpg',
+                   'caption': short_text(body.get('caption'), 120)}
+            with open(os.path.join(GALLERY_DIR, rec['file']), 'wb') as f:
+                f.write(img)
+            data['gallery'].append(rec)
+            save_data(data)
+            self.send_json({'ok': True, 'photo': rec})
+
+        elif p == '/api/gallery/delete':
+            rec = next((g for g in data['gallery'] if g['id'] == body.get('id')), None)
+            if rec:
+                data['gallery'].remove(rec)
+                save_data(data)
+                if re.fullmatch(r'[0-9a-f]{24}\.jpg', str(rec.get('file'))):
+                    try: os.remove(os.path.join(GALLERY_DIR, rec['file']))
+                    except OSError: pass
+            self.send_json({'ok': True})
 
         # ── Guest passes (QR at the gate) ──────────────────────────────────
         elif p == '/api/pass':
@@ -2200,6 +2509,9 @@ class Handler(BaseHTTPRequestHandler):
             if 'tags' not in incoming:
                 # A backup from before tags must not kill the ones on the wall.
                 club['tags'] = [t for t in data['tags'] if any(x['id'] == t['poolId'] for x in club['pools'])]
+            for k in ('events', 'gallery', 'push_subs'):
+                if k not in incoming:
+                    club[k] = [x for x in data[k] if any(q['id'] == x['poolId'] for q in club['pools'])]
             for e in club['employees']:
                 if is_legacy_password(e.get('password')):
                     e['password'] = hash_password(e['password'])
@@ -2226,6 +2538,7 @@ class Handler(BaseHTTPRequestHandler):
 
         elif p == '/api/pass/delete':
             data['passes'] = [x for x in data.get('passes', []) if x['id'] != body.get('id')]
+            data['push_subs'] = [s for s in data['push_subs'] if s.get('passId') != body.get('id')]
             save_data(data)
             self.send_json({'ok': True})
 
@@ -2526,18 +2839,22 @@ class Handler(BaseHTTPRequestHandler):
             # device is the last thing that should be setting what a drink costs.
             menu_by_id = {m['id']: m for m in data.get('menu', [])
                           if m.get('poolId') == pool_id and m.get('active') is not False}
-            lines, subtotal, taxable_base = [], 0, 0
+            lines, subtotal, taxable_base, alcohol = [], 0, 0, False
             for li in body.get('items', [])[:40]:
                 src = menu_by_id.get(li.get('menuId'))
                 if not src:
                     continue                      # off-menu or hidden: silently dropped
+                if src.get('noOrder'):            # listed to read, sold in person only
+                    self.send_json({'ok': False, 'error': f"{src['name']} can't be ordered online. Please ask in person."}, 409); return
                 qty = max(1, min(20, int(li.get('qty') or 1)))
                 line_total = src['price'] * qty
                 subtotal += line_total
                 if src.get('taxable', True):
                     taxable_base += line_total
+                how, strong = drinks.picked(src, li.get('choices'))
+                alcohol = alcohol or strong
                 lines.append({'menuId': src['id'], 'name': src['name'], 'price': src['price'],
-                              'qty': qty, 'note': (li.get('note') or '').strip()[:120],
+                              'qty': qty, 'note': ', '.join(x for x in (how, (li.get('note') or '').strip()[:120]) if x),
                               'total': line_total, 'station': station_of(src)})
             if not lines:
                 self.send_json({'ok': False, 'error': 'Your order is empty.'}, 400); return
@@ -2546,7 +2863,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({'ok': False, 'error': 'The bar is closed right now.'}, 409); return
             if pickup and any(li['station'] != 'bar' for li in lines):
                 self.send_json({'ok': False, 'error': 'Only bar items can be picked up at the bar.'}, 400); return
-            alcohol = any(menu_by_id[li['menuId']].get('alcohol') for li in lines)
             if alcohol and body.get('is21') is not True:
                 self.send_json({'ok': False, 'error': 'You must be 21 or older to order alcohol.'}, 403); return
             short = stock_short(data, stock_needed(menu_by_id, lines))
@@ -2585,6 +2901,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Marks it on the kitchen screen and lets the guest re-open
                 # their own ticket without being able to read anyone else's.
                 'source': 'guest',
+                'passId': next((x['id'] for x in data.get('passes', []) if body.get('passCode') and x.get('code') == body['passCode'] and x.get('active', True)), None),
                 'guestToken': secrets.token_urlsafe(16),
                 'guestContact': (body.get('contact') or '').strip()[:120],
             }
@@ -2687,6 +3004,13 @@ class Handler(BaseHTTPRequestHandler):
             if stamp and state != prev:
                 order[stamp] = int(datetime.now().timestamp() * 1000)
             order['bumpedBy'] = body.get('byName', '')
+            # And tell the guest, if they asked to be told.
+            if state == 'ready' and prev != 'ready' and order.get('passId') and not order.get('guestTold'):
+                order['guestTold'] = True
+                pick = order.get('pickup')
+                tell_guests(data, {order['passId']}, 'Your order is ready' if pick else 'Your order is on the way',
+                            'Pick it up at the bar.' if pick else f"We're bringing it to chair {order.get('seatLabel') or 'you'}.",
+                            f"order-{order['id']}")
             # Tell the waiter their food is up — they're out on the deck, not
             # standing at the pass watching for it.
             if state == 'ready' and prev != 'ready' and order.get('empId'):
@@ -2728,7 +3052,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({'ok': True})
 
         elif p == '/api/photo':
-            import base64
             photo_dir = PHOTOS_DIR
             os.makedirs(photo_dir, exist_ok=True)
             data_url = body.get('data', '')
@@ -2750,7 +3073,14 @@ if __name__ == '__main__':
         print(f'[backup] startup snapshot: {first or "already current"}', flush=True)
     except Exception:
         pass
-    threading.Thread(target=backup_loop, daemon=True).start()
+    try:
+        _club = load_data()
+        if drinks.add_printed_menu(_club, int(datetime.now().timestamp() * 1000)):
+            save_data(_club)
+    except Exception as e:                      # never a reason not to open
+        print(f'[menu] printed drinks not added: {e!r}', flush=True)
+    for loop in (backup_loop, push_loop, event_loop):
+        threading.Thread(target=loop, daemon=True).start()
     if STORAGE_WARNING:
         print('=' * 72)
         print('!!  DATA WILL NOT SURVIVE THE NEXT DEPLOY')

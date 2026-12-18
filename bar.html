@@ -50,13 +50,19 @@ header p{opacity:1;color:var(--quiet);font-size:1rem}
 h2{font-size:1.3rem;color:var(--purple);margin-top:26px}.row b{font-size:1.06rem}.row small{font-size:.95rem}
 .opt input{accent-color:var(--purple)}.err{color:var(--red)!important}
 
-#mark{width:min(250px,66vw);margin-bottom:10px}#pab{width:min(180px,46vw)}header{padding:24px 20px 4px}
+#mark{width:min(250px,66vw);margin-bottom:10px}#pab{width:min(180px,46vw)}header{padding:56px 20px 4px}
 h2{font-size:1.1rem;font-weight:600;color:var(--ink)}.row b{font-weight:500;font-size:1rem}.big{border-radius:9px;font-weight:600}
 .rnd{font-weight:400}.note{border-radius:9px}
+.make{display:grid;gap:8px;padding:0 0 14px}.row:has(+ .make){border-bottom:0}.make:not(:has(+ .make)){border-bottom:1px solid var(--line,rgba(0,0,0,.1))}.gl{font-size:.9rem;font-weight:500}
+.ch{display:flex;flex-wrap:wrap;gap:8px}.ch button{font:inherit;font-size:.93rem;min-height:44px;padding:8px 14px;border-radius:9px;border:1px solid rgba(111,43,96,.3);background:#fff;color:var(--ink);cursor:pointer;transition:background .2s,color .2s,transform .12s}
+.ch button:active{transform:scale(.96)}.ch button[aria-pressed=true]{background:var(--purple);border-color:var(--purple);color:#fff}
+.tk-how{display:block;color:var(--quiet);font-size:.9rem}
+@media(prefers-reduced-motion:reduce){.ch button{transition:none}}
 body:has(#s-ticket:not([hidden])) #sub{display:none}
 </style>
 </head>
 <body>
+<a class="goback corner" id="back-pass" href="/"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="back-word">Home</span></a>
 <header><img class="logo" id="mark" src="logo.png" alt="Mar A Lavitch"/><img class="logo" id="pab" src="pool-and-bar.png" alt="Pool and Bar"/><p id="sub">Loading the menu…</p></header>
 <main>
   <section id="s-menu"></section>
@@ -94,11 +100,47 @@ const store = { get: () => { try { return JSON.parse(localStorage.getItem(KEY));
   set: v => { try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch (e) {} } };
 let D = null, cart = {}, view = 'menu', live = store.get(), timer = null, sending = false;
 
+const HOME = qs.get('c') ? ['/pass?c=' + encodeURIComponent(qs.get('c')), 'My pass'] : ['/', 'Home'];
+function drawBack() { $('back-pass').href = HOME[0]; $('back-word').textContent = view === 'check' ? 'Menu' : HOME[1]; }
+$('back-pass').onclick = e => { if (view === 'check') { e.preventDefault(); show('menu'); } };
+drawBack();
 function show(v) {
-  view = v;
+  view = v; drawBack();
   for (const s of ['menu', 'check', 'ticket']) $('s-' + s).hidden = s !== v;
   drawBar(); window.scrollTo(0, 0);
 }
+/* How each drink is made: one row of choices per glass, the first being the default. */
+const picks = {};
+function glasses(m) {
+  const all = picks[m.id] = (picks[m.id] || []).slice(0, cart[m.id] || 0);
+  while (all.length < (cart[m.id] || 0)) all.push((m.options || []).map(() => 0));
+  return all;
+}
+function strong(m, g) {
+  const c = (m.options || []).map((o, i) => o.choices[g[i]] || {});
+  return c.some(x => x.adds) || (!!m.alcohol && !c.some(x => x.free));
+}
+const anyStrong = () => chosen().some(x => glasses(x.m).some(g => strong(x.m, g)));
+function makeIt(m) {
+  if (!(m.options || []).length || !cart[m.id]) return '';
+  return glasses(m).map((g, n) => `<div class="make">${cart[m.id] > 1 ? `<b class="gl">${esc(m.name)} ${n + 1}</b>` : ''}${m.options.map((o, i) =>
+    `<div class="ch" role="group" aria-label="${esc(o.name)} for ${esc(m.name)}${cart[m.id] > 1 ? ' ' + (n + 1) : ''}">${o.choices.map((c, k) => `<button data-pick="${[m.id, n, i, k].join()}" aria-pressed="${g[i] === k}">${esc(c.name)}</button>`).join('')}</div>`).join('')}</div>`).join('');
+}
+function toSend() {
+  const by = new Map();
+  for (const { m } of chosen()) for (const g of glasses(m)) {
+    const k = m.id + ':' + g, had = by.get(k);
+    had ? had.qty++ : by.set(k, { menuId: m.id, qty: 1, choices: g });
+  }
+  return [...by.values()];
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-pick]'); if (!b) return;
+  const [id, n, i, k] = b.dataset.pick.split(',').map(Number);
+  picks[id][n][i] = k;
+  b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  if (view === 'check') $('age-box').hidden = !anyStrong();
+});
 function chosen() { return D.menu.filter(m => cart[m.id]).map(m => ({ m, qty: cart[m.id] })); }
 function sums() {
   let sub = 0, tx = 0;
@@ -113,7 +155,7 @@ function drawBar() {
 }
 function stepper(m) {
   if (m.soldOut) return '<small>Sold out</small>';
-  if (!D.pool.bar_open) return '';
+  if (!D.pool.bar_open || m.noOrder) return '';
   const n = cart[m.id] || 0;
   return `<div class="step">${n ? `<button class="rnd" data-id="${m.id}" data-d="-1" aria-label="One less ${esc(m.name)}">−</button><b>${n}</b>` : ''}
     <button class="rnd add" data-id="${m.id}" data-d="1" aria-label="Add ${esc(m.name)}">+</button></div>`;
@@ -121,24 +163,25 @@ function stepper(m) {
 function drawMenu() {
   const open = D.pool.bar_open && D.pool.status !== 'closed';
   D.pool.bar_open = open;
-  $('sub').textContent = open ? 'Order here and we\'ll let you know when it\'s ready.' : 'The bar is closed right now.';
+  const some = !D.menu.length || D.menu.some(m => !m.noOrder);
+  $('sub').textContent = open && !some ? 'Have a look, then order in person at the bar.' : open ? 'Order here and we\'ll let you know when it\'s ready.' : 'The bar is closed right now.';
   const cats = [...new Set(D.menu.map(m => m.category || 'Drinks'))];
   $('s-menu').innerHTML =
     (live ? '<button class="note" id="see" style="width:100%;border:0;text-align:left"><b>You have an order in progress.</b> Tap to see it.</button>' : '') +
     (open ? '' : '<p class="note">You can look at the menu, but ordering is off until the bar opens. This page updates by itself.</p>') +
     (D.menu.length ? cats.map(c => `<h2>${esc(c)}</h2>` + D.menu.filter(m => (m.category || 'Drinks') === c).map(m => `
       <div class="row ${m.soldOut ? 'out' : ''}">
-        <div class="nm"><b>${esc(m.name)}</b><small>${money(m.price)}${m.desc ? ' · ' + esc(m.desc) : ''}${m.alcohol ? ' · 21+' : ''}</small></div>
-        ${stepper(m)}</div>`).join('')).join('') : '<p class="note">The bar menu isn\'t ready yet.</p>');
+        <div class="nm"><b>${esc(m.name)}</b><small>${[(m.price ? money(m.price) : ''), esc(m.desc), m.alcohol ? '21+' : '', m.noOrder && open && some ? 'Ask at the bar' : ''].filter(Boolean).join(' · ')}</small></div>
+        ${stepper(m)}</div>${makeIt(m)}`).join('')).join('') : '<p class="note">The bar menu isn\'t ready yet.</p>');
   if ($('see')) $('see').onclick = () => follow(true);
   drawBar();
 }
 function drawCheck() {
   if (!chosen().length) return show('menu');
-  $('lines').innerHTML = chosen().map(({m, qty}) => `<div class="row"><div class="nm"><b>${esc(m.name)}</b><small>${money(m.price * qty)}</small></div>${stepper(m)}</div>`).join('');
+  $('lines').innerHTML = chosen().map(({m, qty}) => `<div class="row"><div class="nm"><b>${esc(m.name)}</b><small>${money(m.price * qty)}</small></div>${stepper(m)}</div>${makeIt(m)}`).join('');
   const t = sums();
   $('totals').innerHTML = `<div class="tot"><span>Subtotal</span><span>${money(t.sub)}</span></div><div class="tot"><span>Tax</span><span>${money(t.tax)}</span></div><div class="tot g"><span>Total</span><span>${money(t.total)}</span></div>`;
-  $('age-box').hidden = !chosen().some(x => x.m.alcohol);
+  $('age-box').hidden = !anyStrong();
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-d]');
@@ -154,14 +197,14 @@ $('back').onclick = () => show('menu');
 $('send').onclick = async () => {
   if (sending) return;
   const err = m => { $('err').textContent = m; };
-  const alcohol = chosen().some(x => x.m.alcohol), seat = $('where').value;
+  const alcohol = anyStrong(), seat = $('where').value;
   if (!$('name').value.trim()) return err('Add your name so we can call it out.');
   if (alcohol && !$('age').checked) return err('Confirm you are 21 or older to order alcohol.');
   err(''); sending = true; $('send').disabled = true; $('send').textContent = 'Sending…';
   try {
     const r = await (await fetch('/api/guest/order', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
-      poolId: D.pool.id, pickup: !seat, seatId: seat || null, is21: alcohol && $('age').checked,
-      items: chosen().map(x => ({ menuId: x.m.id, qty: x.qty })),
+      poolId: D.pool.id, passCode: qs.get('c') || undefined, pickup: !seat, seatId: seat || null, is21: alcohol && $('age').checked,
+      items: toSend(),
       guestName: $('name').value, note: $('note').value }) })).json();
     if (!r.ok) { err(r.error || "That order didn't go through."); if (r.soldOut) { await load(); drawCheck(); } }
     else { cart = {}; $('age').checked = false; $('note').value = ''; live = { id: r.order.id, token: r.token }; store.set(live); drawTicket(r.order); show('ticket'); follow(false); }
@@ -190,7 +233,7 @@ function drawTicket(o) {
     ${o.alcohol && at < 3 && !off ? '<p class="tk-note">Please have your ID ready. Staff will check it before serving alcohol.</p>' : ''}
     <section class="tk-items">
       <h3>${count} ${count === 1 ? 'item' : 'items'}</h3>
-      ${o.items.map(i => `<div><span><b>${i.qty}</b>${esc(i.name)}</span><span>${money(i.total)}</span></div>`).join('')}
+      ${o.items.map(i => `<div><span><b>${i.qty}</b>${esc(i.name)}${i.note ? `<small class="tk-how">${esc(i.note)}</small>` : ''}</span><span>${money(i.total)}</span></div>`).join('')}
       ${o.tax ? `<div class="q"><span>Tax</span><span>${money(o.tax)}</span></div>` : ''}
       <div class="t"><span>Total</span><span>${money(o.total)}</span></div>
     </section>
@@ -219,15 +262,26 @@ async function load() {
   } catch (e) { if (!D) $('sub').textContent = "Couldn't reach the bar. Check your connection and reload."; return; }
   if (!r.ok) { $('sub').textContent = 'Scan the QR code at the bar to open its menu.'; return; }
   const first = !D; D = r;
-  for (const id of Object.keys(cart)) { const m = D.menu.find(x => String(x.id) === id); if (!m || m.soldOut) delete cart[id]; }
+  for (const id of Object.keys(cart)) { const m = D.menu.find(x => String(x.id) === id); if (!m || m.soldOut || m.noOrder) delete cart[id]; }
   if (first) {
     $('where').innerHTML = '<option value="">Pick up at the bar</option>' + D.seats.map(s => `<option value="${s.id}">Deliver to chair ${esc(s.label)}</option>`).join('');
     $('where-box').hidden = !D.seats.length;
-    const s = D.seats.find(x => String(x.id) === qs.get('seat')); if (s) $('where').value = s.id;
+    let at = qs.get('seat');
+    const code = qs.get('c'), want = D.menu.find(m => String(m.id) === qs.get('add') && !m.soldOut && !m.noOrder);
+    if (want && D.pool.bar_open) cart[want.id] = 1;
+    if (qs.has('add')) { qs.delete('add'); history.replaceState(null, '', '?' + qs); }   // so a reload can't add it again
+    if (code) {
+      try {
+        const g = await (await fetch('/api/pass/public?c=' + encodeURIComponent(code))).json();
+        if (g.ok) { $('name').value = $('name').value || g.name; if (g.today && g.today.seatId != null) at = String(g.today.seatId); }
+      } catch (e) { /* they can still type it */ }
+    }
+    const s = D.seats.find(x => String(x.id) === at); if (s) $('where').value = s.id;
   }
   drawMenu();
 }
-load().then(() => follow(true));
+// A drink tapped on the pass comes first; an order in progress stays one tap away.
+load().then(() => follow(!chosen().length));
 setInterval(() => { if (view === 'menu' && !document.hidden) load(); }, 20000);
 </script>
 </body>

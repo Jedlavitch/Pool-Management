@@ -274,6 +274,7 @@ td .btn-primary,td .btn-success{background:#fff;color:var(--ink);border-color:va
     <button data-page="chemicals" onclick="showPage('chemicals')">Water tests</button>
     <button data-page="layout" onclick="showPage('layout')">Chairs and deck</button>
     <button data-page="passes" onclick="showPage('passes')">Guest passes</button>
+    <button data-page="experience" onclick="showPage('experience')">Guest experience</button>
     <h3>Food and bar</h3>
     <button data-page="kitchen" onclick="showPage('kitchen')">Orders</button>
     <button data-page="menu" onclick="showPage('menu')">Snack bar menu</button>
@@ -1013,6 +1014,76 @@ td .btn-primary,td .btn-success{background:#fff;color:var(--ink);border-color:va
   </div>
 </div>
 
+<!-- GUEST EXPERIENCE -->
+<style>#page-experience textarea{padding:10px 12px;line-height:1.4}</style>
+<div class="page" id="page-experience">
+  <div class="card">
+    <h2>Passes guests make themselves</h2>
+    <label style="display:flex;gap:12px;align-items:flex-start;cursor:pointer">
+      <input type="checkbox" id="xp-self" onchange="saveSelfPass(this)" style="width:22px;height:22px;margin-top:1px;flex:none;accent-color:var(--purple)"/>
+      <span><b>Let guests make their own pass</b><br/>
+        <span style="color:var(--muted)">Adds a "Make a guest pass" option to My pool pass. Staff still scan every pass at the gate, and these are marked "Made by guest".</span></span>
+    </label>
+    <p id="xp-self-msg" role="status" style="color:var(--muted);margin-top:8px"></p>
+  </div>
+  <div class="card">
+    <h2>Send guests an alert</h2>
+    <p style="color:var(--muted);margin-bottom:10px">Goes to phones where the guest turned on alerts. They also hear by themselves when an order is ready, and 30 minutes before an event if they're here. <b id="gm-count"></b></p>
+    <div class="form-row">
+      <div class="form-group"><label for="gm-title">Title</label><input type="text" id="gm-title" maxlength="60" placeholder="e.g. Pool closing early"/></div>
+      <div class="form-group" style="flex:2"><label for="gm-text">Message</label><input type="text" id="gm-text" maxlength="180" placeholder="e.g. Storms are coming, so we're closing at 4 PM."/></div>
+      <div class="form-group"><label for="gm-to">Send to</label><select id="gm-to"><option value="here">Guests here today</option><option value="all">Everyone with alerts on</option></select></div>
+      <div class="form-group" style="flex:0"><label>&nbsp;</label><button class="btn btn-primary" id="gm-send" onclick="sendGuestMessage()">Send</button></div>
+    </div>
+    <p id="gm-msg" role="status" style="color:var(--muted)"></p>
+  </div>
+  <p style="color:var(--muted);margin:4px 0 14px">Everything below appears on a guest's phone once staff have scanned their pass that day. The menu comes from your snack bar and bar menus. Anything left empty is hidden.</p>
+  <div class="card">
+    <h2>Photos</h2>
+    <p style="color:var(--muted);margin-bottom:10px">Choose photos you're happy for guests to see. They appear in this order.</p>
+    <div class="form-row">
+      <div class="form-group" style="flex:2"><label for="xp-cap">Caption (optional)</label>
+        <input type="text" id="xp-cap" maxlength="120" placeholder="e.g. The deck at sunset"/></div>
+      <div class="form-group" style="flex:0"><label>&nbsp;</label>
+        <button class="btn btn-primary" id="xp-add" style="white-space:nowrap" onclick="document.getElementById('xp-file').click()">Add photos</button>
+        <input type="file" id="xp-file" accept="image/*" multiple hidden onchange="addPhotos(this)"/></div>
+    </div>
+    <p id="xp-photo-msg" role="status" style="color:var(--muted)"></p>
+    <div id="xp-photos" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin-top:10px"></div>
+  </div>
+  <div class="card">
+    <h2 id="ev-title">Add an event</h2>
+    <div class="form-row">
+      <div class="form-group" style="flex:2"><label for="ev-name">Event</label><input type="text" id="ev-name" maxlength="100" placeholder="e.g. Live music by the pool"/></div>
+      <div class="form-group"><label for="ev-date">Date</label><input type="date" id="ev-date"/></div>
+      <div class="form-group"><label for="ev-start">Starts</label><input type="time" id="ev-start"/></div>
+      <div class="form-group"><label for="ev-end">Ends</label><input type="time" id="ev-end"/></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label for="ev-place">Where</label><input type="text" id="ev-place" maxlength="80" placeholder="optional"/></div>
+      <div class="form-group" style="flex:2"><label for="ev-desc">Details</label><input type="text" id="ev-desc" maxlength="1000" placeholder="optional"/></div>
+      <div class="form-group" style="flex:0"><label>&nbsp;</label><button class="btn btn-primary" id="ev-save" onclick="saveEvent()">Add</button></div>
+      <div class="form-group" id="ev-cancel" style="flex:0;display:none"><label>&nbsp;</label><button class="btn" onclick="editEvent(null)">Cancel</button></div>
+    </div>
+    <div id="ev-list"></div>
+  </div>
+  <div class="card">
+    <h2>Information</h2>
+    <div class="form-group" style="margin-bottom:12px"><label for="xp-about">About Mar A Lavitch</label>
+      <textarea id="xp-about" rows="4" maxlength="2000" placeholder="A few sentences guests will enjoy reading"></textarea></div>
+    <div class="form-row">
+      <div class="form-group" style="flex:2"><label for="xp-hours">Opening hours</label><textarea id="xp-hours" rows="3" maxlength="600" placeholder="Mon to Fri, 10 AM to 8 PM"></textarea></div>
+      <div class="form-group"><label for="xp-phone">Phone</label><input type="tel" id="xp-phone" maxlength="40" placeholder="optional"/></div>
+    </div>
+    <label style="font-weight:600">Good to know</label>
+    <p style="color:var(--muted);margin:2px 0 8px">Wi-Fi, parking, house rules, or anything else guests ask about.</p>
+    <div id="xp-notes"></div>
+    <button class="btn" onclick="addNote()">Add a topic</button>
+    <button class="btn btn-primary" onclick="saveInfo()">Save information</button>
+    <p id="xp-info-msg" role="status" style="color:var(--muted);margin-top:8px"></p>
+  </div>
+</div>
+
 <!-- SALES -->
 <div class="page" id="page-sales">
   <div class="card">
@@ -1138,7 +1209,7 @@ function rerenderActive() {
   ({ today:renderToday, chemicals:renderChemicals, schedule:renderSchedule, timeclock:renderTimeclock,
      employees:renderEmployees, board:renderBoard, reports:renderReports, pools:renderPools,
      menu:renderMenu, layout:renderLayout, sales:renderSales,
-     kitchen:renderKitchen, passes:renderPasses }[name] || (()=>{}))();
+     kitchen:renderKitchen, passes:renderPasses, experience:renderExperience }[name] || (()=>{}))();
 }
 function switchPool(id) {
   if (mgrDirty && !confirm('You have unsaved deck-layout changes for the current pool. Switch anyway and lose them?')) {
@@ -1243,6 +1314,7 @@ function showPage(name) {
   if (name==='sales') renderSales();
   if (name==='kitchen') renderKitchen();
   if (name==='passes') renderPasses();
+  if (name==='experience') renderExperience();
 }
 
 // Tickets move on their own while a manager watches — keep the board honest.
@@ -2691,7 +2763,7 @@ function renderPasses() {
     <tr>
       <td><b>${escK(p.name)}</b>${p.memberNo ? `<div style="font-size:.82rem;color:var(--muted)">No. ${escK(p.memberNo)}</div>` : ''}</td>
       <td>${p.phone ? escK(p.phone) : '<span class="badge badge-warn">Missing</span><div style="font-size:.82rem;color:var(--muted)">They can\'t sign in</div>'}</td>
-      <td>${p.kind === 'guest' ? 'Guest' : 'Member'}</td>
+      <td>${p.kind === 'guest' ? 'Guest' : 'Member'}${p.selfMade ? '<div style="font-size:.82rem;color:var(--muted)">Made by guest</div>' : ''}</td>
       <td>${p.party || 1}</td>
       <td>${p.lastScan ? escK(p.lastScan) : '<span style="color:var(--muted)">never</span>'}</td>
       <td><a href="${passUrl(p.code)}" target="_blank" style="font-size:.82rem;word-break:break-all">${escK(passUrl(p.code))}</a></td>
@@ -2757,6 +2829,126 @@ async function revokePass(id) {
   if (editingPass === id) editPass(null);
   await refresh();
   renderPasses();
+}
+
+// ── Guest experience ───────────────────────────────────────────────────────
+const xp = id => document.getElementById(id);
+// Coming back to this tab redraws it, which must not wipe half-typed text.
+let xpTyping = null;
+xp('page-experience').addEventListener('input', e => { if (!['xp-self', 'xp-file'].includes(e.target.id)) xpTyping = activePoolId; });
+function renderExperience() {
+  const pool = activePool() || {}, info = pool.experience || {};
+  xp('xp-self').checked = !!pool.self_pass;
+  const n = DB.push_count || 0;
+  xp('gm-count').textContent = `${n || 'No'} phone${n === 1 ? ' has' : 's have'} alerts on.`;
+  renderPhotos(); renderEvents();
+  if (xpTyping === activePoolId) return;
+  xpTyping = null;
+  for (const k of ['about', 'hours', 'phone']) xp('xp-' + k).value = info[k] || '';
+  xp('xp-notes').innerHTML = '';
+  (info.notes || []).forEach(n => addNote(n));
+  editEvent(null);
+}
+async function saveSelfPass(box) {
+  const on = box.checked;
+  const r = await api.post('/api/experience', { poolId: activePoolId, selfPass: on }).catch(() => ({}));
+  if (!r.ok) box.checked = !on;
+  xp('xp-self-msg').textContent = r.ok ? (on ? 'On. Guests can make a pass now.' : 'Off. Passes already made keep working.') : (r.error || "That didn't save. Try again.");
+  await refresh();
+}
+function addNote(n) {
+  const row = document.createElement('div');
+  row.className = 'form-row'; row.style.alignItems = 'flex-start';
+  row.innerHTML = `<div class="form-group"><input type="text" class="nt" maxlength="80" placeholder="Topic, e.g. Wi-Fi" aria-label="Topic"/></div>
+    <div class="form-group" style="flex:2"><textarea class="nx" rows="2" maxlength="1000" placeholder="What guests should know" aria-label="Details"></textarea></div>
+    <button class="btn" onclick="this.parentElement.remove();xpTyping=activePoolId">Remove</button>`;
+  if (n) { row.querySelector('.nt').value = n.title || ''; row.querySelector('.nx').value = n.text || ''; }
+  xp('xp-notes').append(row);
+}
+async function saveInfo() {
+  const notes = [...document.querySelectorAll('#xp-notes .form-row')].map(r => ({ title: r.querySelector('.nt').value, text: r.querySelector('.nx').value }));
+  const r = await api.post('/api/experience', { poolId: activePoolId, info: { about: xp('xp-about').value, hours: xp('xp-hours').value, phone: xp('xp-phone').value, notes } }).catch(() => ({}));
+  if (r.ok && !xp('ev-name').value) xpTyping = null;
+  xp('xp-info-msg').textContent = r.ok ? 'Saved.' : (r.error || "That didn't save. Try again.");
+  await refresh();
+}
+function renderPhotos() {
+  const rows = (DB.gallery || []).filter(inPool);
+  xp('xp-photos').innerHTML = rows.map(g => `<figure style="margin:0">
+      <img src="/gallery/${escK(g.file)}" alt="${escK(g.caption || 'Guest photo')}" loading="lazy" style="width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:10px;display:block;background:var(--cream)"/>
+      <figcaption style="font-size:.88rem;margin:6px 0">${escK(g.caption)}</figcaption>
+      <button class="btn btn-sm" onclick="removePhoto(${g.id})">Remove</button></figure>`).join('') || '<p class="empty" style="grid-column:1/-1">No photos yet.</p>';
+}
+/* Phones take 5 MB pictures; guests on pool Wi-Fi need far less. */
+async function shrinkPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    x.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', .84);
+  } finally { URL.revokeObjectURL(url); }
+}
+async function addPhotos(input) {
+  const files = [...input.files], msg = xp('xp-photo-msg'), btn = xp('xp-add');
+  input.value = ''; btn.disabled = true;
+  let done = 0, problem = '';
+  for (const f of files) {
+    msg.textContent = `Adding photo ${done + 1} of ${files.length}…`;
+    try {
+      const r = await api.post('/api/gallery', { poolId: activePoolId, data: await shrinkPhoto(f), caption: xp('xp-cap').value });
+      if (r.ok) done++; else problem = r.error;
+    } catch (e) { problem = `${f.name} could not be opened as a picture.`; }
+  }
+  btn.disabled = false; xp('xp-cap').value = '';
+  msg.textContent = `${done} photo${done === 1 ? '' : 's'} added.${problem ? ' ' + problem : ''}`;
+  await refresh(); renderPhotos();
+}
+async function removePhoto(id) {
+  if (!confirm('Remove this photo? Guests will stop seeing it.')) return;
+  await api.post('/api/gallery/delete', { id }); await refresh(); renderPhotos();
+}
+async function sendGuestMessage() {
+  const title = xp('gm-title').value.trim(), text = xp('gm-text').value.trim(), to = xp('gm-to');
+  if (!title || !text) { xp('gm-msg').textContent = 'Write a title and a message.'; return; }
+  if (!confirm(`Send this to ${to.selectedOptions[0].text.toLowerCase()}?\n\n${title}\n${text}`)) return;
+  const btn = xp('gm-send'); btn.disabled = true;
+  const r = await api.post('/api/guest-message', { poolId: activePoolId, title, text, to: to.value }).catch(() => ({}));
+  btn.disabled = false;
+  if (r.ok && r.phones) { xp('gm-title').value = xp('gm-text').value = ''; }
+  xp('gm-msg').textContent = !r.ok ? (r.error || "That didn't send. Try again.") : r.phones ? `Sent to ${r.phones} phone${r.phones === 1 ? '' : 's'}.` : 'No phones to send to yet. Guests turn alerts on from their pass.';
+}
+let editingEvent = null;
+function editEvent(id) {
+  const e = (DB.events || []).find(x => x.id === id) || null;
+  editingEvent = e && e.id;
+  const put = (k, v) => { xp('ev-' + k).value = v || ''; };
+  put('name', e && e.title); put('date', e && e.date); put('start', e && e.start); put('end', e && e.end); put('place', e && e.place); put('desc', e && e.desc);
+  xp('ev-title').textContent = e ? 'Edit event' : 'Add an event';
+  xp('ev-save').textContent = e ? 'Save' : 'Add';
+  xp('ev-cancel').style.display = e ? '' : 'none';
+  if (e) xp('ev-name').focus();
+}
+async function saveEvent() {
+  const v = k => xp('ev-' + k).value;
+  const r = await api.post('/api/event', { ...(editingEvent ? { id: editingEvent } : {}), poolId: activePoolId, title: v('name'), date: v('date'), start: v('start'), end: v('end'), place: v('place'), desc: v('desc') });
+  if (!r.ok) return alert(r.error || 'Could not save that event.');
+  editEvent(null); await refresh(); renderEvents();
+}
+async function removeEvent(id) {
+  if (!confirm('Delete this event?')) return;
+  await api.post('/api/event/delete', { id }); if (editingEvent === id) editEvent(null); await refresh(); renderEvents();
+}
+function renderEvents() {
+  const rows = (DB.events || []).filter(inPool).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  xp('ev-list').innerHTML = rows.map(e => `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--edge)">
+      <div style="flex:1;min-width:200px"><b>${escK(e.title)}</b>${e.date < today() ? ' <span class="badge badge-warn">Past, hidden</span>' : ''}
+        <div style="color:var(--muted)">${fmt(e.date)}${e.start ? ', ' + fmtTime(e.start) : ''}${e.end ? ' to ' + fmtTime(e.end) : ''}${e.place ? ' · ' + escK(e.place) : ''}</div></div>
+      <button class="btn btn-sm" onclick="editEvent(${e.id})">Edit</button>
+      <button class="btn btn-danger btn-sm" onclick="removeEvent(${e.id})">Delete</button></div>`).join('') || '<p class="empty">No events yet.</p>';
 }
 
 // ── Init ───────────────────────────────────────────────────────────────────

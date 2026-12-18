@@ -1,6 +1,7 @@
 # Don't commit local data or photos — these live on the cloud volume
 data.json
 photos/
+gallery/
 
 # Legacy standalone page (superseded by Maralavitchstaff)
 quicklog.html
@@ -18,6 +19,7 @@ __pycache__/
 
 # Session signing key — generated per install, never commit
 .secret
+.vapid
 
 # Database snapshots and Wallet keys: staff records and secrets, never commit
 backups/

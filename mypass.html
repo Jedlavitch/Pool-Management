@@ -35,14 +35,16 @@ button:disabled{background:#2c3746;color:#8b98ab;cursor:not-allowed;}
 .foot a{color:#7aa7e8;}
 </style>
 <link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/>
-<style>body{background:var(--cream);color:var(--ink)}.brand{color:var(--purple)}.tag,.foot{color:var(--quiet)}.foot a{color:var(--purple)}.card{background:#fff;border-color:var(--edge)}label{text-transform:none;letter-spacing:0;font-size:1rem;color:var(--ink)}input{background:#fff;color:var(--ink);border-color:var(--field)}button{background:var(--purple)}.err{color:var(--red)}</style>
+<style>body{background:var(--cream);color:var(--ink)}.brand{color:var(--purple)}.tag,.foot{color:var(--quiet)}.foot a{color:var(--purple)}.card{background:#fff;border-color:var(--edge)}label{text-transform:none;letter-spacing:0;font-size:1rem;color:var(--ink)}input{background:#fff;color:var(--ink);border-color:var(--field)}button{background:var(--purple)}.err{color:var(--red)}.alt{background:#fff;color:var(--purple);border:1.5px solid var(--purple)}[hidden]{display:none!important}body{align-items:safe center;padding-top:60px}</style>
+<link rel="apple-touch-icon" href="/icon-180.png"/><script src="/install.js"></script>
 </head>
 <body>
+<a class="goback corner" href="/"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Home</a>
 <div class="wrap">
   <img class="logo" src="logo.png" alt="Mar A Lavitch" style="width:260px;margin:0 auto 20px"/><div class="brand">My pool pass</div>
   <p class="tag">Sign in to pull up your pass. Show it at the gate and staff will
      check you in and mark your chair.</p>
-  <div class="card">
+  <div class="card" id="signin">
     <div class="err" id="err"></div>
     <label for="phone">Phone number on your membership</label>
     <input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(301) 555-0134"
@@ -51,6 +53,19 @@ button:disabled{background:#2c3746;color:#8b98ab;cursor:not-allowed;}
     <input id="surname" type="text" autocomplete="family-name" placeholder="Ruiz"
       onkeydown="if(event.key==='Enter')signIn()"/>
     <button id="go" onclick="signIn()">Show my pass</button>
+  </div>
+  <div class="card" id="make" hidden style="margin-top:16px">
+    <button class="alt" id="make-open" aria-expanded="false" aria-controls="make-form">Make a guest pass</button>
+    <form id="make-form" hidden>
+      <div class="err" id="m-err" role="alert"></div>
+      <label for="m-first">First name</label><input id="m-first" autocomplete="given-name" maxlength="40"/>
+      <label for="m-last">Surname</label><input id="m-last" autocomplete="family-name" maxlength="40"/>
+      <label for="m-phone">Phone number</label><input id="m-phone" type="tel" autocomplete="tel" placeholder="(301) 555-0134" maxlength="30"/>
+      <label for="m-party">People in your party</label><input id="m-party" type="number" inputmode="numeric" min="1" max="12" value="1"/>
+      <button id="m-go">Make my pass</button>
+      <button type="button" class="alt" id="m-back" style="margin-top:10px">I already have a pass</button>
+      <p class="tag" style="margin:14px 0 0">Show it to staff when you arrive. They scan it to let you in.</p>
+    </form>
   </div>
   <p class="foot">Can't get in? The front desk can send your pass again.<br/>
      Hungry? <a href="/order">Order to your chair</a>.</p>
@@ -63,6 +78,29 @@ const saved = localStorage.getItem('pool_pass_code');
 if (saved && !new URLSearchParams(location.search).has('switch')) {
   location.replace('/pass?c=' + encodeURIComponent(saved));
 }
+
+const el = id => document.getElementById(id);
+// Offered only while a manager has it switched on.
+fetch('/api/guest/welcome', { cache: 'no-store' }).then(r => r.json()).then(r => { el('make').hidden = !r.selfPass; }).catch(() => {});
+el('make-open').onclick = () => {
+  el('make-form').hidden = false; el('make-open').hidden = true; el('signin').hidden = true; el('m-first').focus();
+};
+el('m-back').onclick = () => { el('make-form').hidden = true; el('make-open').hidden = false; el('signin').hidden = false; };
+el('make-form').onsubmit = async e => {
+  e.preventDefault();
+  const btn = el('m-go'), err = el('m-err');
+  err.textContent = ''; btn.disabled = true; btn.textContent = 'Making your pass…';
+  try {
+    const r = await (await fetch('/api/guest/pass', { method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ first: el('m-first').value, surname: el('m-last').value, phone: el('m-phone').value, party: el('m-party').value }) })).json();
+    if (!r.ok) { err.textContent = r.error || "That didn't work. Try again."; return; }
+    try { localStorage.setItem('pool_pass_code', r.code); } catch (e) {}
+    location.href = '/pass?c=' + encodeURIComponent(r.code);
+  } catch (e2) { err.textContent = "Can't reach the pool right now. Try again in a moment."; }
+  finally { btn.disabled = false; btn.textContent = 'Make my pass'; }
+};
+
+setTimeout(offerInstall, 1200);
 
 async function signIn() {
   const btn = document.getElementById('go');

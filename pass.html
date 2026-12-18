@@ -2,117 +2,399 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<meta name="theme-color" content="#023e8a"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="theme-color" content="#fff8ed"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <title>Pool Pass</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<style>
-*{box-sizing:border-box;margin:0;padding:0;}
-body{
-  font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;
-  background:#0d1117;color:#e6edf6;min-height:100vh;
-  display:flex;align-items:center;justify-content:center;padding:20px;
-  -webkit-font-smoothing:antialiased;
-}
-.card{
-  background:linear-gradient(160deg,#0a4fa0,#023e8a 55%,#012b60);
-  width:min(400px,94vw);border-radius:22px;padding:26px 22px 24px;
-  box-shadow:0 18px 50px rgba(0,0,0,.55);text-align:center;
-}
-.pool{font-size:.82rem;font-weight:600;opacity:.75;}
-.name{font-size:1.75rem;font-weight:600;margin:8px 0 2px;line-height:1.1;}
-.kind{font-size:.82rem;opacity:.72;margin-bottom:20px;}
-/* The QR sits on white no matter the theme — scanners need the contrast. */
-.qr{background:#fff;padding:15px;border-radius:16px;display:inline-block;line-height:0;}
-.hint{font-size:.82rem;opacity:.72;margin-top:16px;line-height:1.5;}
-.today{
-  background:rgba(255,255,255,.13);border-radius:13px;padding:12px 14px;margin-top:16px;
-  font-size:.86rem;font-weight:600;
-}
-.today .lbl{font-size:.82rem;font-weight:600;opacity:.7;display:block;margin-bottom:3px;}
-.order{
-  display:block;width:100%;margin-top:16px;padding:15px;border-radius:12px;
-  background:rgba(255,255,255,.16);color:#fff;font-size:.95rem;font-weight:600;
-  text-decoration:none;border:1px solid rgba(255,255,255,.3);
-}
-.order:active{background:rgba(255,255,255,.26);}
-.switch{display:block;width:100%;margin-top:10px;padding:11px;background:none;border:none;
-  color:rgba(255,255,255,.6);font-size:.82rem;font-weight:600;cursor:pointer;font-family:inherit;
-  text-decoration:none;}
-.wallet{
-  display:block;width:100%;margin-top:18px;padding:14px;border-radius:12px;
-  background:#000;color:#fff;font-size:.92rem;font-weight:600;text-decoration:none;
-  border:1px solid rgba(255,255,255,.28);
-}
-.code{font-size:1rem;opacity:.9;margin-top:14px;font-family:ui-monospace,Menlo,monospace;}
-.err{background:#1c2333;border-radius:16px;padding:30px 22px;text-align:center;width:min(400px,94vw);}
-.err h1{font-size:1.1rem;margin-bottom:8px;}
-.err p{font-size:.88rem;color:#8b949e;line-height:1.55;}
-</style>
 <link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/>
-<style>body{background:var(--cream);color:var(--ink)}.card{background:var(--purple);color:#fff;box-shadow:none;border-top:0;position:relative;overflow:hidden;padding-top:44px}.card::before{content:'';position:absolute;inset:0 0 auto;height:21px;background:var(--stripe)}.pool,.today .lbl{text-transform:none;letter-spacing:0;font-size:.95rem;opacity:1}.kind,.hint{opacity:.95;font-size:.95rem}.err{background:#fff;color:var(--ink);border:1px solid var(--edge)}.err p{color:var(--quiet)}.card{background:var(--purple-deep);border-radius:14px;padding-top:34px}.card::before{height:9px}</style>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth;scroll-padding-top:68px;-webkit-text-size-adjust:100%}
+body{background:var(--cream);color:var(--ink);font-size:17px;line-height:1.45;min-height:100vh;min-height:100dvh}
+button{font:inherit;color:inherit;cursor:pointer}
+h2{font-size:1.6rem;line-height:1.15;font-weight:700;letter-spacing:-.01em}
+.cta{display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px 18px;border-radius:10px;background:var(--purple-deep);color:#fff;font-weight:600;text-decoration:none;text-align:center}
+
+/* The pass, before the scan */
+#gate{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:60px 20px 20px}
+.card{position:relative;overflow:hidden;width:min(400px,94vw);padding:34px 22px 22px;border-radius:14px;background:var(--purple-deep);color:#fff;text-align:center}
+.card::before{content:"";position:absolute;inset:0 0 auto;height:9px;background:var(--stripe)}
+.card h1{font-size:1.75rem;line-height:1.1;margin:8px 0 4px;text-wrap:balance}
+.qr{position:relative;display:inline-block;margin-top:18px;background:#fff;padding:15px;border-radius:16px;line-height:0}
+.qr canvas,.qr img{display:block;max-width:100%}
+.qr .in-color{position:absolute;inset:15px;clip-path:circle(0 at 50% 50%);transition:clip-path .9s cubic-bezier(.3,.7,.2,1)}
+.scanned .in-color{clip-path:circle(75% at 50% 50%)}
+.scanned .qr{animation:pop .6s cubic-bezier(.2,1.5,.4,1)}
+@keyframes pop{40%{transform:scale(1.06)}}
+.hint{margin-top:16px;min-height:4.6rem;text-wrap:balance}
+.scanned .hint{font-size:1.5rem;font-weight:700;line-height:1.2}
+.card .cta{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.4)}
+.code{font-family:ui-monospace,Menlo,monospace;margin-top:14px}
+.card a.plain{display:inline-block;padding:12px;color:#fff}
+.err{background:#fff;border:1px solid var(--edge);border-radius:14px;padding:30px 22px;text-align:center;width:min(400px,94vw)}
+.err h1{font-size:1.2rem;margin-bottom:8px}.err a{color:var(--purple)}.err p+p{margin-top:14px}
+
+/* The wash: the logo's stripes rise as water and drain away */
+#wash{position:fixed;inset:0;z-index:50;overflow:hidden;pointer-events:none}
+#wash svg{position:absolute;left:0;width:200%;height:calc(100% + 120px);top:-60px;transform:translateY(100%)}
+#wash.up svg{animation:wash 2.1s cubic-bezier(.6,0,.35,1) both}
+#wash svg:nth-child(2){animation-delay:.11s!important}#wash svg:nth-child(3){animation-delay:.22s!important}#wash svg:nth-child(4){animation-delay:.33s!important}
+@keyframes wash{0%{transform:translate(0,100%)}45%,55%{transform:translate(-12%,0)}100%{transform:translate(-25%,-100%)}}
+
+/* Inside */
+#hero{text-align:center;padding:calc(52px + env(safe-area-inset-top)) 20px 0;overflow:hidden}
+#hero .logo{width:min(210px,54vw);margin:0 auto 14px}
+#hero h1{font-size:clamp(2rem,9vw,3.2rem);line-height:1.05;font-weight:700;letter-spacing:-.02em;text-wrap:balance}
+#hero p{margin-top:8px}
+#scene{display:block;width:calc(100% + 40px);height:clamp(170px,44vw,320px);margin:10px -20px -1px}
+#sun{animation:rise 1.6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{transform:translateY(330px)}}
+#wave{animation:drift 9s linear infinite}
+@keyframes drift{to{transform:translateX(-120px)}}
+#ticket{background:var(--purple-deep);color:#fff;padding:6px 20px 24px}
+#ticket button{display:flex;align-items:center;gap:16px;width:100%;max-width:560px;margin:0 auto;padding:12px;border:0;border-radius:14px;background:var(--cream);color:var(--ink);text-align:left}
+#mini{flex:none;width:68px;height:68px;padding:5px;background:#fff;border-radius:8px}#mini canvas,#mini img{width:100%!important;height:100%!important;display:block}
+#ticket b{display:block;font-size:1.1rem}
+#alerts{display:flex;align-items:center;gap:14px;max-width:600px;margin:0 auto;padding:14px 20px}#alerts p{flex:1}#alerts button{flex:none;min-height:46px;padding:0 16px;border-radius:10px;border:1.5px solid var(--purple-deep);background:#fff;color:var(--purple-deep);font-weight:600}
+nav{position:sticky;top:0;z-index:20;background:var(--cream);border-bottom:1px solid var(--edge)}
+nav div{display:flex;max-width:560px;margin:0 auto;padding:0 12px}
+nav a{flex:1;display:flex;align-items:center;justify-content:center;min-height:52px;color:var(--ink);text-decoration:none;font-weight:500;border-bottom:3px solid transparent}
+nav a.on{border-color:var(--red);font-weight:600}
+main section{max-width:600px;margin:0 auto;padding:34px 20px 8px}
+main{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
+
+#photos{padding-inline:0;max-width:none}#photos h2{max-width:560px;margin:0 auto;padding:0 20px}
+#reel{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:16px max(20px,calc(50vw - 280px)) 6px;scrollbar-width:none}
+#reel::-webkit-scrollbar{display:none}
+#reel figure{flex:0 0 min(80vw,400px);scroll-snap-align:center}
+#reel .f{overflow:hidden;border-radius:16px;aspect-ratio:4/5;background:var(--edge)}
+#reel img{width:100%;height:100%;object-fit:cover;display:block;animation:pan 14s ease-in-out infinite alternate}
+#reel figure:nth-child(even) img{animation-direction:alternate-reverse}
+@keyframes pan{from{transform:scale(1.02)}to{transform:scale(1.14) translate(-2%,-2%)}}
+#reel figcaption{padding:8px 2px 0}
+
+#cats{display:flex;gap:8px;overflow-x:auto;margin:14px -20px 4px;padding:2px 20px 8px;scrollbar-width:none}
+#cats button{flex:none;min-height:44px;padding:0 16px;border-radius:9px;border:1px solid var(--field);background:#fff;transition:background .2s,color .2s}
+#cats button[aria-pressed=true]{background:var(--purple-deep);border-color:var(--purple-deep);color:#fff}
+.it{border-bottom:1px solid var(--edge)}
+#items.fresh .it{animation:serve .4s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i)*35ms)}
+@keyframes serve{from{opacity:0;transform:translateX(26px)}}
+.it>button{display:flex;gap:12px;width:100%;min-height:56px;align-items:center;padding:12px 0;border:0;background:none;text-align:left}
+.it>button b{flex:1;font-weight:500;font-size:1.06rem}
+.it .p{font-variant-numeric:tabular-nums}
+.it svg{width:16px;height:16px;flex:none;transition:transform .25s}.it.open svg{transform:rotate(180deg)}
+.more{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .3s cubic-bezier(.2,.8,.2,1),visibility .3s}
+.it.open .more{grid-template-rows:1fr;visibility:visible}
+.more>div{overflow:hidden;min-height:0}.more p{color:var(--quiet);margin-bottom:12px}.more .cta{margin-bottom:16px;background:var(--red)}
+.orders{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}.orders .cta{flex:1 1 150px}
+.quiet{color:var(--quiet)}
+
+.ev{display:flex;gap:16px;padding:18px 0;border-bottom:1px solid var(--edge)}
+.day{flex:none;width:64px;height:70px;border-radius:12px;background:var(--amber);display:grid;place-content:center;text-align:center;line-height:1.1}
+.day b{display:block;font-size:1.65rem}.ev:nth-child(3n+2) .day{background:var(--orange)}.ev:nth-child(3n) .day{background:var(--red);color:#fff}
+.ev h3{font-size:1.12rem;line-height:1.25}.ev .now{color:var(--red);font-weight:600}.ev p{margin-top:4px}
+#info .txt{white-space:pre-line;margin-top:12px;overflow-wrap:anywhere}
+#info dl{margin-top:18px}#info dt{font-weight:600;margin-top:14px}#info dd{white-space:pre-line}#info dd a{color:var(--purple);display:inline-block;padding:4px 0}
+details{border-top:1px solid var(--edge)}details:first-of-type{margin-top:20px}details:last-of-type{border-bottom:1px solid var(--edge)}
+summary{padding:15px 0;font-weight:600;cursor:pointer}details p{white-space:pre-line;padding-bottom:16px;overflow-wrap:anywhere}
+
+dialog{margin:auto;border:0;border-radius:18px;padding:26px 24px 20px;text-align:center;color:var(--ink);background:#fff;width:min(360px,92vw)}
+dialog::backdrop{background:rgba(42,32,40,.7)}
+dialog[open]{animation:grow .3s cubic-bezier(.2,1.2,.4,1)}@keyframes grow{from{transform:scale(.8);opacity:0}}
+#big{display:inline-block;margin-bottom:10px}#big canvas,#big img{display:block}
+dialog .cta{width:100%;border:0;margin-top:14px}dialog a{display:inline-block;padding:12px;color:var(--purple)}
+
+/* Sections ease in as they are reached, where the browser can do it by itself */
+@supports (animation-timeline:view()){
+  .ev,#info details,#photos figure{animation:arrive linear both;animation-timeline:view();animation-range:entry 0% entry 70%}
+  #photos figure{animation-timeline:view(inline)}
+  @keyframes arrive{from{opacity:.25;transform:translateY(26px)}}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+<link rel="apple-touch-icon" href="/icon-180.png"/><script src="/install.js"></script>
 </head>
 <body>
-<div id="root"><div class="err"><h1>Loading…</h1></div></div>
+<a class="goback corner" href="/"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Home</a>
+<div id="gate"><div class="err"><h1>Loading your pass…</h1></div></div>
+
+<div id="inside" hidden>
+  <header id="hero">
+    <img class="logo" src="logo.png" width="900" height="310" alt="Mar A Lavitch"/>
+    <h1 id="hi" tabindex="-1"></h1>
+    <p id="where"></p>
+    <svg id="scene" viewBox="800 0 800 440" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <g id="sun"><circle cx="1200" cy="376" r="300" fill="#ffa001"/><circle cx="1200" cy="376" r="236" fill="#fe610b"/><circle cx="1200" cy="376" r="172" fill="#c73246"/><circle cx="1200" cy="376" r="108" fill="#8e3b7b"/></g>
+      <path id="wave" fill="#6f2b60"/>
+      <g fill="none" stroke-width="8" stroke-linecap="round"><path d="M1010 408q30-14 60 0t60 0t60 0t60 0t60 0t60 0" stroke="#ffa001"/><path d="M1080 428q30-14 60 0t60 0t60 0t60 0" stroke="#fe610b"/></g>
+    </svg>
+  </header>
+  <div id="ticket"><button id="open-pass"><span id="mini"></span><span><b>My pass</b><span id="chair"></span></span></button></div>
+  <div id="alerts" hidden><p id="al-text" role="status"></p><button id="al-go"></button></div>
+  <nav aria-label="On this page"><div id="tabs"></div></nav>
+  <main>
+    <section id="photos" hidden><h2>Around Mar A Lavitch</h2><div id="reel" tabindex="0" role="group" aria-label="Photos"></div></section>
+    <section id="menu" hidden><h2>Menu</h2><div id="cats"></div><div id="items"></div><div id="order-note"></div></section>
+    <section id="events" hidden><h2>What's on</h2><div id="evs"></div></section>
+    <section id="info" hidden><h2>About Mar A Lavitch</h2><div id="facts"></div></section>
+  </main>
+</div>
+
+<dialog id="dlg" aria-label="My pass"><div id="big"></div><div id="dlg-name" style="font-weight:600;font-size:1.15rem"></div><div class="code" id="dlg-code"></div>
+  <button class="cta" id="dlg-x">Close</button><a href="/mypass?switch=1">Not you? Sign in again</a></dialog>
 
 <script>
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
-  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = c => '$' + ((Number(c) || 0) / 100).toFixed(2);
 const code = new URLSearchParams(location.search).get('c') || '';
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const INK = '#1d1420', IN = '#c73246';          // the QR before and after the scan
+let pass = null, menu = null, cat = null, openItem = null, where = 'start', timer = null;
 
-async function draw() {
-  const root = document.getElementById('root');
-  if (!code) {
-    root.innerHTML = `<div class="err"><h1>No pass code</h1><p>Open the link the pool sent you.</p></div>`;
-    return;
+const getJSON = async url => (await fetch(url, { cache: 'no-store' })).json();
+function qr(el, size, color) {
+  el.innerHTML = '';
+  try { new QRCode(el, { text: pass.code, width: size, height: size, colorDark: color, colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M }); return true; }
+  catch (e) { return false; }                    // the QR drawer didn't load
+}
+function problem(title, text, link) {
+  where = 'error'; $('inside').hidden = true; $('gate').hidden = false;
+  $('gate').innerHTML = `<div class="err"><h1>${title}</h1><p>${text}</p>${link ? '<p><a href="/mypass?switch=1">Sign in again</a></p>' : ''}</div>`;
+}
+
+/* ── Before the scan ─────────────────────────────────────────────────── */
+function drawGate() {
+  where = 'gate'; $('inside').hidden = true; $('gate').hidden = false;
+  const t = pass.today;
+  $('gate').innerHTML = `<div class="card" id="card">
+      <div>${esc(pass.poolName || 'Pool')}</div><h1>${esc(pass.name)}</h1>
+      <div>${pass.kind === 'guest' ? 'Guest pass' : 'Member'}${pass.memberNo ? ' · No. ' + esc(pass.memberNo) : ''}${pass.party > 1 ? ' · party of ' + Number(pass.party) : ''}</div>
+      <div class="qr"><div id="qr-a"></div><div class="in-color" id="qr-b"></div></div>
+      <div class="hint" id="hint" role="status">${t && t.seatLabel ? `Chair ${esc(t.seatLabel)} is booked for you${t.start ? ' from ' + esc(clock(t.start)) : ''}. ` : ''}Show this to staff at the gate. Once they scan it, this page opens up.</div>
+      ${pass.wallet ? `<a class="cta" href="/pass/${encodeURIComponent(code)}.pkpass">Add to Apple Wallet</a>` : ''}
+      <div class="code">${esc(pass.code)}</div>
+      <a class="plain" href="/mypass?switch=1">Not you? Sign in again</a></div>`;
+  if (qr($('qr-a'), 220, INK)) qr($('qr-b'), 220, IN);
+  else document.querySelector('.qr').outerHTML = '<p style="margin-top:18px">Read staff the code below. They can type it in.</p>';
+}
+
+/* ── The moment it is scanned ────────────────────────────────────────── */
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function wavePath(top, amp, len, n, floor) {
+  let d = `M0 ${top}`;
+  for (let i = 0; i < n; i++) d += `q${len / 4} ${-amp} ${len / 2} 0t${len / 2} 0`;
+  d += `V${floor}`;
+  for (let i = 0; i < n; i++) d += `q${-len / 4} ${amp} ${-len / 2} 0t${-len / 2} 0`;
+  return d + 'Z';
+}
+async function letIn() {
+  where = 'opening';
+  if (navigator.vibrate) navigator.vibrate([20, 60, 40]);
+  $('card').classList.add('scanned');
+  $('hint').textContent = "You're in";
+  await Promise.all([loadInside(), wait(still ? 900 : 1500)]);
+  if (!still) {
+    const w = document.createElement('div'); w.id = 'wash'; w.setAttribute('aria-hidden', 'true');
+    // Both ends of each band are waves, so it rises and drains cleanly.
+    const band = c => `<svg viewBox="0 0 800 1000" preserveAspectRatio="none" fill="${c}"><path d="${wavePath(30, 26, 200, 4, 970)}"/></svg>`;
+    w.innerHTML = ['#ffa001', '#fe610b', '#c73246', '#6f2b60'].map(band).join('');
+    document.body.append(w); w.classList.add('up');
+    await wait(1350);
+    setTimeout(() => w.remove(), 1400);
   }
-  let d;
+  showInside();
+  $('hi').focus({ preventScroll: true });
+}
+
+/* ── Inside ──────────────────────────────────────────────────────────── */
+const clock = t => { const [h, m] = String(t).split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; };
+let inside = null;
+async function loadInside() {
   try {
-    d = await (await fetch('/api/pass/public?c=' + encodeURIComponent(code))).json();
-  } catch (e) {
-    root.innerHTML = `<div class="err"><h1>Can't reach the pool</h1><p>Check your connection and try again, or ask a member of staff.</p></div>`;
-    return;
+    const [x, m] = await Promise.all([getJSON('/api/guest/experience?c=' + encodeURIComponent(code)), getJSON('/api/guest/menu?pool=' + encodeURIComponent(pass.poolId)).catch(() => null)]);
+    if (x.ok) inside = x;
+    if (m && m.ok) menu = m;
+  } catch (e) { /* patchy signal: the next refresh fills it in */ }
+}
+function showInside() {
+  where = 'inside'; $('gate').hidden = true; $('inside').hidden = false; window.scrollTo(0, 0);
+  const parts = pass.name.trim().split(/\s+/), family = /^the$/i.test(parts[0]);
+  $('hi').textContent = family ? `You're in, ${pass.name.replace(/^the\s+/i, '')}` : `You're in, ${parts[0]}`;
+  $('wave').setAttribute('d', 'M680 382' + 'q30-16 60 0t60 0'.repeat(9) + 'V460H680Z');
+  qr($('mini'), 116, IN);
+  setTimeout(offerInstall, 4000);            // after the welcome has had its moment
+  drawInside();
+}
+const last = {};                                 // what each part last showed, so a refresh never disturbs it
+const changed = (k, v) => { const s = JSON.stringify(v); if (last[k] === s) return false; last[k] = s; return true; };
+function drawInside() {
+  const t = pass.today;
+  $('chair').textContent = t && t.seatLabel ? `Chair ${t.seatLabel}` : 'Tap to show your QR code';
+  if (!inside) return drawTabs();
+  setUpAlerts();
+  $('where').textContent = `Welcome to ${inside.pool.name || 'Mar A Lavitch'}`;
+  if (changed('photos', inside.photos)) {
+    $('photos').hidden = !inside.photos.length;
+    $('reel').innerHTML = inside.photos.map((p, i) => `<figure><div class="f"><img src="/gallery/${esc(p.file)}" alt="${esc(p.caption || 'Mar A Lavitch')}" ${i > 1 ? 'loading="lazy"' : ''}/></div>${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ''}</figure>`).join('');
+    $('reel').querySelectorAll('img').forEach(i => { i.onerror = () => { i.closest('figure').remove(); if (!$('reel').children.length) { $('photos').hidden = true; drawTabs(); } }; });
+  }
+  if (menu && changed('menu', [menu.menu, menu.pool])) drawMenu(true);
+  if (changed('events', [inside.events, inside.today])) drawEvents();
+  if (changed('info', [inside.info, inside.pool.address])) drawInfo();
+  drawTabs();
+}
+function drawTabs() {
+  const list = [['photos', 'Photos'], ['menu', 'Menu'], ['events', 'Events'], ['info', 'Info']].filter(([id]) => !$(id).hidden);
+  if (!changed('tabs', list)) return;
+  document.querySelector('nav').hidden = list.length < 2;
+  $('tabs').innerHTML = list.map(([id, n]) => `<a href="#${id}">${n}</a>`).join('');
+  markTab();
+}
+function markTab() {
+  if (where !== 'inside') return;
+  const links = [...$('tabs').children], end = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+  let on = null;
+  links.forEach(a => { if ($(a.hash.slice(1)).getBoundingClientRect().top < innerHeight * .4) on = a; });
+  if (end && scrollY > 0) on = links[links.length - 1];
+  links.forEach(a => { a.classList.toggle('on', a === on); a === on ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'); });
+}
+addEventListener('scroll', markTab, { passive: true });
+
+/* Menu: pick a section, tap an item to read about it, order it if you like. */
+const isOpen = station => menu.pool.status !== 'closed' && (station !== 'bar' || menu.pool.bar_open);
+const orderURL = (station, id) => `${station === 'bar' ? '/bar' : '/order'}?pool=${encodeURIComponent(pass.poolId)}&c=${encodeURIComponent(code)}${id ? '&add=' + id : ''}`;
+function drawMenu(fresh) {
+  const all = menu.menu; $('menu').hidden = !all.length;
+  if (!all.length) return;
+  const cats = [...new Set(all.map(m => m.category || 'General'))];
+  if (!cats.includes(cat)) cat = cats[0];
+  $('cats').innerHTML = cats.map(c => `<button data-cat="${esc(c)}" aria-pressed="${c === cat}">${esc(c)}</button>`).join('');
+  $('items').classList.toggle('fresh', !!fresh);
+  $('items').innerHTML = all.filter(m => (m.category || 'General') === cat).map((m, i) => {
+    const on = m.id === openItem, can = isOpen(m.station) && !m.soldOut && !m.noOrder;
+    return `<div class="it ${on ? 'open' : ''}" style="--i:${Math.min(i, 12)}"><button data-item="${Number(m.id)}" aria-expanded="${on}"><b>${esc(m.name)}</b><span class="p">${m.soldOut ? 'Sold out' : (m.price ? money(m.price) : '')}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="more"><div>${m.desc ? `<p>${esc(m.desc)}</p>` : ''}${m.alcohol ? '<p>21 and over. Staff will check your ID.</p>' : ''}${can ? `<a class="cta" href="${orderURL(m.station, Number(m.id))}">Order this</a>` : `<p>${m.soldOut ? 'This one is sold out today.' : m.noOrder ? (m.station === 'bar' ? 'Ask for this one at the bar.' : 'Ask for this one in person.') : m.station === 'bar' ? 'You can order this when the bar is open.' : 'Ordering is closed right now.'}</p>`}</div></div></div>`;
+  }).join('');
+  const has = s => all.some(m => !m.noOrder && (m.station === 'bar' ? 'bar' : 'kitchen') === s);
+  const links = [['kitchen', 'Order food'], ['bar', 'Order from the bar']].filter(([s]) => has(s) && isOpen(s));
+  $('order-note').innerHTML = links.length ? `<div class="orders">${links.map(([s, n]) => `<a class="cta" href="${orderURL(s)}">${n}</a>`).join('')}</div>` : '<p class="quiet" style="margin-top:16px">Online ordering is closed right now. You can still look around the menu.</p>';
+}
+$('cats').onclick = e => { const b = e.target.closest('[data-cat]'); if (!b) return; cat = b.dataset.cat; openItem = null; const x = $('cats').scrollLeft; drawMenu(true); $('cats').scrollLeft = x; [...$('cats').children].find(c => c.dataset.cat === cat).focus({ preventScroll: true }); };
+$('items').onclick = e => {
+  const b = e.target.closest('[data-item]'); if (!b) return;
+  const id = Number(b.dataset.item); openItem = openItem === id ? null : id;
+  document.querySelectorAll('.it').forEach(r => { const k = r.querySelector('button'), on = Number(k.dataset.item) === openItem; r.classList.toggle('open', on); k.setAttribute('aria-expanded', on); });
+};
+
+function drawEvents() {
+  $('events').hidden = !inside.events.length;
+  $('evs').innerHTML = inside.events.map(e => {
+    const d = new Date(e.date + 'T12:00'), today = e.date === inside.today;
+    const when = [today ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'long' }), e.start ? clock(e.start) + (e.end ? ' to ' + clock(e.end) : '') : ''].filter(Boolean).join(', ');
+    return `<article class="ev"><div class="day"><span>${d.toLocaleDateString('en-US', { month: 'short' })}</span><b>${d.getDate()}</b></div><div><h3>${esc(e.title)}</h3><p class="${today ? 'now' : 'quiet'}">${when}${e.place ? ' · ' + esc(e.place) : ''}</p>${e.desc ? `<p>${esc(e.desc)}</p>` : ''}</div></article>`;
+  }).join('');
+}
+function drawInfo() {
+  const i = inside.info, addr = inside.pool.address, rows = [];
+  if (i.hours) rows.push(['Opening hours', esc(i.hours)]);
+  if (addr) rows.push(['Address', `<a href="https://maps.apple.com/?q=${encodeURIComponent(addr)}">${esc(addr)}</a>`]);
+  if (i.phone) rows.push(['Phone', `<a href="tel:${esc(String(i.phone).replace(/[^\d+]/g, ''))}">${esc(i.phone)}</a>`]);
+  const notes = i.notes || [];
+  $('info').hidden = !(i.about || rows.length || notes.length);
+  $('facts').innerHTML = (i.about ? `<p class="txt">${esc(i.about)}</p>` : '') + (rows.length ? `<dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>` : '')
+    + notes.map(n => `<details><summary>${esc(n.title)}</summary><p>${esc(n.text)}</p></details>`).join('');
+}
+
+$('open-pass').onclick = () => {
+  if (!qr($('big'), 260, IN)) $('big').textContent = 'Read staff this code';
+  $('dlg-name').textContent = pass.name; $('dlg-code').textContent = pass.code; $('dlg').showModal();
+};
+$('dlg-x').onclick = () => $('dlg').close();
+
+/* ── Alerts on this phone ────────────────────────────────────────────── */
+const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const b64bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+let alertsReady = false, sub = null;
+async function setUpAlerts() {
+  if (alertsReady || !canPush || !inside) return;
+  alertsReady = true;
+  try {
+    await navigator.serviceWorker.register('/sw.js');
+    const reg = await navigator.serviceWorker.ready;
+    sub = await reg.pushManager.getSubscription();
+    // Signed in with a different pass since? Point this phone's alerts at the one on screen.
+    if (sub && Notification.permission === 'granted') { if (!(await post('/api/guest/push', { code, endpoint: sub.endpoint })).ok) sub = null; }
+    drawAlerts();
+  } catch (e) { alertsReady = false; }
+}
+function drawAlerts(note) {
+  const blocked = Notification.permission === 'denied';
+  $('alerts').hidden = false;
+  $('al-go').hidden = blocked;
+  $('al-go').textContent = sub ? 'Turn off' : 'Turn on alerts';
+  $('al-text').textContent = note || (blocked ? "Alerts are blocked for this site. You can allow them in your phone's settings."
+    : sub ? 'Alerts are on for this phone.' : 'Hear when your order is ready or an event is about to start.');
+}
+$('al-go').onclick = async () => {
+  const btn = $('al-go'); btn.disabled = true;
+  try {
+    if (sub) {
+      await post('/api/guest/push/off', { endpoint: sub.endpoint }); await sub.unsubscribe(); sub = null; drawAlerts();
+    } else {
+      // Asked only from this tap. iPhones refuse if anything else is awaited first.
+      if (await Notification.requestPermission() !== 'granted') return drawAlerts();
+      const reg = await navigator.serviceWorker.ready;
+      const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64bytes(inside.pushKey) });
+      const r = await post('/api/guest/push', { code, endpoint: s.endpoint });
+      if (r.ok) { sub = s; drawAlerts(); } else { await s.unsubscribe(); drawAlerts(r.error); }
+    }
+  } catch (e) { drawAlerts("That didn't work. Check your connection and try again."); }
+  finally { btn.disabled = false; }
+};
+
+/* ── Keeping up with the gate ────────────────────────────────────────── */
+const SEEN = 'mal_in';                           // the day this phone already had its welcome
+const dayKey = () => code + new Date().toDateString();
+const seen = v => { try { if (v) localStorage.setItem(SEEN, v); else return localStorage.getItem(SEEN); } catch (e) { return null; } };
+let busy = false;
+async function check() {
+  if (busy) return;
+  busy = true; clearTimeout(timer);
+  try { await look(); } finally { busy = false; }
+}
+async function look() {
+  let d;
+  try { d = await getJSON('/api/pass/public?c=' + encodeURIComponent(code)); }
+  catch (e) {
+    if (where === 'start') problem("Can't reach the pool", 'Check your connection. This page keeps trying by itself.'), where = 'start';
+    timer = setTimeout(check, 5000); return;
   }
   if (!d.ok) {
     // Forget a pass that was switched off, or /mypass would bounce back here forever.
     try { if (localStorage.getItem('pool_pass_code') === code) localStorage.removeItem('pool_pass_code'); } catch (e) {}
-    root.innerHTML = `<div class="err"><h1>Pass not valid</h1><p>This pass has been switched off or replaced. Sign in to find your current one, or ask the front desk.</p><p style="margin-top:14px"><a href="/mypass?switch=1">Sign in again</a></p></div>`;
-    return;
+    return problem('Pass not valid', 'This pass has been switched off or replaced. Sign in to find your current one, or ask the front desk.', true);
   }
-  root.innerHTML = `
-    <div class="card">
-      <div class="pool">${esc(d.poolName || 'Pool')}</div>
-      <div class="name">${esc(d.name)}</div>
-      <div class="kind">${d.kind === 'guest' ? 'Guest pass' : 'Member'}${
-        d.memberNo ? ' · No. ' + esc(d.memberNo) : ''}${
-        d.party > 1 ? ' · party of ' + d.party : ''}</div>
-      <div class="qr" id="qr"></div>
-      ${d.today ? `<div class="today"><span class="lbl">${
-        d.today.status === 'active' ? 'You are here' : 'Booked today'}</span>${
-        d.today.seatLabel ? 'Chair ' + esc(d.today.seatLabel) : 'No chair marked yet'}${
-        d.today.start ? ' · from ' + esc(d.today.start) : ''}</div>` : ''}
-      <div class="hint">Show this to a staff member at the pool. They scan it to check you in and mark your chair.</div>
-      ${d.poolId ? `<a class="order" href="/order?pool=${encodeURIComponent(d.poolId)}&c=${encodeURIComponent(code)}">Order food &amp; drinks${
-        d.today && d.today.seatLabel ? ' to chair ' + esc(d.today.seatLabel) : ''}</a>` : ''}
-      ${d.wallet ? `<a class="wallet" href="/pass/${encodeURIComponent(code)}.pkpass"> Add to Apple Wallet</a>` : ''}
-      <div class="code">${esc(d.code)}</div>
-      <a class="switch" href="/mypass?switch=1">Not you? Sign in again</a>
-    </div>`;
-  // Encode the bare code, not a URL: a staff scanner reads it directly, and a
-  // stray scan by a random QR app reveals nothing useful.
-  // Remember, so the front door skips the form next visit.
+  const before = JSON.stringify(pass); pass = d;
   try { localStorage.setItem('pool_pass_code', d.code); } catch (e) {}
-  try {
-    new QRCode(document.getElementById('qr'), {
-      text: d.code, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M,
-    });
-  } catch (e) {
-    // The QR drawer didn't load. Staff can type the code in instead.
-    document.getElementById('qr').outerHTML = '<div class="today">Read staff the code below. They can type it in.</div>';
+  if (!d.checkedIn) {
+    if (where !== 'gate' || JSON.stringify(d) !== before) drawGate();
+  } else if (where === 'inside') {
+    await loadInside(); drawInside();
+  } else if (where === 'gate' && seen() !== dayKey()) {
+    seen(dayKey()); await letIn();
+  } else {
+    seen(dayKey()); await loadInside(); showInside();
   }
+  // Quick while someone is standing at the gate, gentle once they are in.
+  timer = setTimeout(check, where === 'inside' ? 30000 : 2500);
 }
-draw();
+document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(timer); else if (where !== 'opening' && where !== 'error') check(); });
+if (code) check(); else problem('No pass code', 'Open the link the pool sent you, or sign in to find your pass.', true);
 </script>
 </body>
 </html>

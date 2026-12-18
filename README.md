@@ -51,6 +51,8 @@ resolves its own LAN IP and `.local` hostname so you don't have to look either o
 - Stock counted in ounces, cans or bottles, with a low-stock warning
 - Each drink lists what it uses, so every sale lowers the count by itself. Voiding an
   order puts it back only if nobody had started making it
+- Guests get a pass (`/mypass`). Once staff scan it, `/pass` opens photos, menu, events and information, all set under Management > Guest experience.
+- Guests can save the site as an app and turn on alerts (order ready, event starting, manager messages). See `webpush.py`.
 - Guests order from `/bar`, pick up or have it brought over, and watch its progress.
   Sold-out drinks can't be ordered, and alcohol needs a 21+ confirmation and an ID check
 

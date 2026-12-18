@@ -1770,7 +1770,7 @@ function renderScanned(res) {
   el.innerHTML = `
     <div class="guest-card ${walk ? 'walkin' : ''}">
       <div class="guest-name">${PD.esc(p.name)}</div>
-      <div class="guest-sub">${p.kind === 'guest' ? 'Guest pass' : 'Member'}${
+      <div class="guest-sub">${p.kind === 'guest' ? 'Guest pass' : 'Member'}${p.selfMade ? ' · made by guest' : ''}${
         p.memberNo ? ' · No. ' + PD.esc(p.memberNo) : ''}${
         p.party > 1 ? ' · party of ' + p.party : ''}</div>
       <span class="guest-flag ${walk ? 'walk' : 'booked'}">${

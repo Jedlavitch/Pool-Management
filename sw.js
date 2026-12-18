@@ -1,6 +1,6 @@
 // Mar-A-Lavitch Staff Service Worker
 // Enables PWA install prompts and "Add to Home Screen" on iOS/Android.
-const CACHE = 'maralavitch-v10';
+const CACHE = 'maralavitch-v11';
 
 self.addEventListener('install', e => {
   e.waitUntil(
@@ -47,4 +47,28 @@ self.addEventListener('fetch', e => {
       })
       .catch(() => caches.match(e.request))
   );
+});
+
+// ── Guest notifications ─────────────────────────────────────────────────────
+// The push carries nothing. It wakes this phone, which asks the club what to say.
+self.addEventListener('push', e => e.waitUntil((async () => {
+  let notices = [];
+  try {
+    const sub = await self.registration.pushManager.getSubscription();
+    const r = await fetch('/api/guest/notices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) });
+    notices = (await r.json()).notices || [];
+  } catch (err) { /* no signal: say something general below */ }
+  if (!notices.length) notices = [{ title: 'Mar A Lavitch', text: 'Open your pool pass for the latest.', tag: 'general', url: '/mypass' }];
+  await Promise.all(notices.map(n => self.registration.showNotification(n.title, { body: n.text, tag: n.tag, icon: '/icon-180.png', data: { url: n.url } })));
+})()));
+
+self.addEventListener('notificationclick', e => {
+  const url = e.notification.data && e.notification.data.url;
+  if (!url) return;          // the staff app's own alerts
+  e.notification.close();
+  e.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const there = open.find(c => c.url === new URL(url, self.location.origin).href);
+    return there ? there.focus() : self.clients.openWindow(url);
+  })());
 });

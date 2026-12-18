@@ -133,6 +133,7 @@ header{background:#fff;color:var(--ink);border-bottom:1px solid var(--edge);bord
 <body>
 
 <header>
+  <a class="goback" id="back-pass" href="/" style="margin:-10px 0 2px -8px"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="back-word">Home</span></a>
   <div class="h-top">
     <div>
       <div class="h-title" id="h-title">Poolside Ordering</div>
@@ -206,7 +207,7 @@ header{background:#fff;color:var(--ink);border-bottom:1px solid var(--edge);bord
 const qs = new URLSearchParams(location.search);
 let POOL = Number(qs.get('pool'));
 const PASS = qs.get('c') || '';   // signed-in guest arriving from their pass
-let PASSHOLDER = null;
+let PASSHOLDER = null, firstAdd = Number(qs.get('add')) || null;
 let DATA = null, cart = [], cat = 'All', seat = null;
 let ticket = null, poll = null;
 
@@ -218,9 +219,17 @@ const $ = id => document.getElementById(id);
 function showScreen(n) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   $('s-' + n).classList.add('active');
+  drawBack(n);
   window.scrollTo(0, 0);
   $('bar').classList.toggle('up', n === 'menu' && cart.length > 0);
   $('chair-chip').style.display = (seat && n !== 'chair') ? 'block' : 'none';
+}
+
+/* Back goes one step: from the order to the menu, and from the rest out of here. */
+$('back-pass').onclick = e => { if ($('s-cart').classList.contains('active')) { e.preventDefault(); showScreen('menu'); } };
+function drawBack(n) {
+  $('back-pass').href = PASS ? '/pass?c=' + encodeURIComponent(PASS) : '/';
+  $('back-word').textContent = n === 'cart' ? 'Menu' : PASS ? 'My pass' : 'Home';
 }
 
 async function boot() {
@@ -301,6 +310,9 @@ function setSeat(s) {
   $('chair-chip').textContent = 'Chair ' + seat.label;
   renderCats(); renderItems();
   showScreen('menu');
+  // Came from an item on the guest's pass: it is already in the order.
+  const want = firstAdd; firstAdd = null;
+  if (want && DATA.menu.some(m => m.id === want && !m.soldOut && !m.noOrder)) add(want);
 }
 function pickChair() { renderSeatGrid(); showScreen('chair'); }
 
@@ -315,16 +327,17 @@ function renderItems() {
   const list = DATA.menu.filter(m => cat === 'All' || (m.category || 'General') === cat);
   const n = {};
   cart.forEach(li => n[li.menuId] = (n[li.menuId] || 0) + li.qty);
-  $('items').innerHTML = (DATA.has_bar ? `<a class="item" style="text-decoration:none" href="/bar?pool=${POOL}">
+  $('items').innerHTML = (!ticket && sessionStorage.getItem('mal_ticket') ? `<button class="item" onclick="resume()"><span class="body"><span class="nm">You have an order in progress</span>
+      <span class="ds">Tap to see it</span></span><span class="pr">›</span></button>` : '') + (DATA.has_bar ? `<a class="item" style="text-decoration:none" href="/bar?pool=${POOL}${PASS ? '&c=' + encodeURIComponent(PASS) : ''}">
       <span class="body"><span class="nm">Looking for the bar?</span>
       <span class="ds">Order drinks from the bar menu</span></span><span class="pr">›</span></a>` : '') + (list.length ? list.map(m => `
-    <button class="item" onclick="add(${m.id})" ${m.soldOut ? 'disabled style="opacity:.5"' : ''}>
+    <button class="item" onclick="add(${m.id})" ${m.soldOut ? 'disabled style="opacity:.5"' : m.noOrder ? 'disabled' : ''}>
       
       <span class="body">
         <span class="nm">${esc(m.name)}</span>
         ${m.desc ? `<span class="ds">${esc(m.desc)}</span>` : ''}
       </span>
-      <span class="pr">${m.soldOut ? 'Sold out' : money(m.price)}</span>
+      <span class="pr">${m.soldOut ? 'Sold out' : m.noOrder ? (m.price ? money(m.price) + ', ' : '') + 'ask us' : m.price ? money(m.price) : ''}</span>
       ${n[m.id] ? `<span class="badge">${n[m.id]}</span>` : ''}
     </button>`).join('')
     : '<p class="empty">Nothing on the menu in this section yet.</p>');
@@ -332,7 +345,7 @@ function renderItems() {
 
 function add(id) {
   const m = DATA.menu.find(x => x.id === id);
-  if (!m) return;
+  if (!m || m.noOrder) return;
   const li = cart.find(x => x.menuId === id && !x.note);
   if (li) li.qty++;
   else cart.push({menuId: id, name: m.name, price: m.price, qty: 1, note: ''});
@@ -465,7 +478,7 @@ function startOver() {
 }
 
 /* Coming back to a still-live ticket (locked phone, closed tab) reopens it. */
-(function resume() {
+function resume() {
   const saved = sessionStorage.getItem('mal_ticket');
   if (!saved) return;
   try {
@@ -478,7 +491,9 @@ function startOver() {
         renderTicket(); showScreen('ticket'); startPolling(id, token);
       }).catch(() => {});
   } catch (e) {}
-})();
+}
+// An item tapped on the pass comes first; the earlier order stays one tap away.
+if (firstAdd) { qs.delete('add'); history.replaceState(null, '', '?' + qs); } else resume();
 
 boot();
 </script>
