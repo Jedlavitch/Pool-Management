@@ -10,6 +10,14 @@ _DATA_LOCK = threading.RLock()
 
 PORT = int(os.environ.get('PORT', 8765))
 
+# Cloud hosts run on UTC. Every date and punch here is the club's wall clock, so
+# without this a 5 PM clock-in is recorded as 9 PM and "today" ends at 8 PM.
+# The rule is spelled out (US Eastern) so it works on images with no tz database;
+# set TZ to override it. A machine at the pool already knows its own timezone.
+if (os.environ.get('RAILWAY_PUBLIC_DOMAIN') or os.environ.get('PUBLIC_DOMAIN')) and not os.environ.get('TZ'):
+    os.environ['TZ'] = 'EST5EDT,M3.2.0,M11.1.0'
+    time.tzset()
+
 # Where the club's data lives. Next to the code is right on a laptop, and
 # catastrophic on a cloud host: that filesystem is part of the container, so
 # every deploy throws it away — staff, menu, deck layout, the lot. The whole
@@ -21,13 +29,23 @@ _VOLUME_CANDIDATES = ('/data', '/mnt/data', '/var/data', '/app/data', '/storage'
 
 def _find_data_dir():
     """(directory, is_persistent). An explicit DATA_DIR always wins."""
+    # Railway sets this itself whenever a volume is attached, wherever it's mounted.
+    mount = os.environ.get('RAILWAY_VOLUME_MOUNT_PATH')
     env = os.environ.get('DATA_DIR')
     if env:
         try:
             os.makedirs(env, exist_ok=True)
         except OSError:
             pass
+        # DATA_DIR=/data with no volume behind it is just another temporary
+        # folder, so on Railway the setting alone doesn't count as permanent.
+        if os.environ.get('RAILWAY_PUBLIC_DOMAIN'):
+            full = os.path.abspath(env)
+            root = os.path.abspath(mount) if mount else None
+            return env, bool(root) and (full == root or full.startswith(root.rstrip('/') + '/'))
         return env, True
+    if mount and os.path.isdir(mount) and os.access(mount, os.W_OK):
+        return mount, True
     # No env var: a writable mount at one of the usual paths is almost certainly
     # a volume somebody attached, so use it rather than making them also
     # remember to set DATA_DIR. Adding the volume is enough.
@@ -68,6 +86,19 @@ def nobody_can_sign_in(data):
         return False
     emps = data.get('employees') or []
     return bool(emps) and not any(e.get('password') for e in emps)
+
+
+LAST_WAY_IN = ('This is the only manager who can sign in. Give another manager a password first, '
+               'or everybody is locked out.')
+
+
+def is_last_way_in(data, emp_id):
+    """Would losing this account's sign-in leave a public club with no manager?"""
+    if not IS_PUBLIC or ADMIN_PASSWORD:
+        return False
+    able = [str(e['id']) for e in data.get('employees', [])
+            if e.get('password') and e.get('role') in MANAGEMENT_ROLES]
+    return able == [str(emp_id)]
 
 
 def claim_code():
@@ -136,6 +167,29 @@ def is_legacy_password(stored):
     return bool(stored) and not stored.startswith('pbkdf2$')
 
 
+# ── Guessing limits ────────────────────────────────────────────────────────
+# The sign-in list shows every name, so the password is the only thing a
+# stranger has to guess. Ten misses on one account from one address buys a
+# ten-minute wait.
+MAX_BODY = 25 * 1024 * 1024
+FAIL_LIMIT, FAIL_WINDOW = 10, 600
+_FAILS = {}
+
+
+def too_many_fails(key, limit=FAIL_LIMIT):
+    now = time.time()
+    recent = [t for t in _FAILS.get(key, []) if now - t < FAIL_WINDOW]
+    if recent:
+        _FAILS[key] = recent
+    else:
+        _FAILS.pop(key, None)
+    return len(recent) >= limit
+
+
+def note_fail(key):
+    _FAILS.setdefault(key, []).append(time.time())
+
+
 def make_token(emp_id):
     exp = int(time.time()) + SESSION_DAYS * 86400
     msg = '{}:{}'.format(emp_id, exp)
@@ -186,8 +240,11 @@ MANAGEMENT_API = (
     '/api/shifts/bulk', '/api/menu', '/api/menu/update', '/api/menu/delete',
     '/api/menu/bulk', '/api/layout', '/api/notification/send',
     '/api/order/void', '/api/order/delete', '/api/order/settle',
-    '/api/pass', '/api/pass/delete',
-    '/api/kds-token', '/api/kds-token/revoke',
+    '/api/pass', '/api/pass/delete', '/api/backup', '/api/backups',
+    '/api/backup/download',
+    '/api/kds-token', '/api/kds-token/revoke', '/api/restore',
+    '/api/inventory', '/api/inventory/delete',
+    '/api/shift-request/update', '/api/break', '/api/break/delete',
 )
 
 # ── Kitchen display devices ────────────────────────────────────────────────
@@ -238,14 +295,125 @@ def get_local_ip():
         pass
     return '127.0.0.1'
 
+# ── Backups ─────────────────────────────────────────────────────────────────
+# The whole club is one JSON file. A snapshot every hour costs a few kilobytes
+# and turns "someone deleted the roster" from a catastrophe into a five-minute
+# restore. It lives on the same volume as the data, which is the honest limit
+# of it: this protects against bad writes and human error, not against losing
+# the disk. For that, download a copy off the box now and then.
+BACKUP_DIR = os.path.join(DATA_DIR, 'backups')
+BACKUP_EVERY_SECONDS = 3600
+BACKUP_KEEP_HOURLY = 48      # every snapshot from the last two days
+BACKUP_KEEP_DAILY = 30       # then one a day for a month
+BACKUP_NAME_RE = re.compile(r'^data-\d{8}-\d{6}(-\d+)?\.json$')
+
+def _file_digest(path):
+    try:
+        with open(path, 'rb') as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return None
+
+def list_backups():
+    """Newest first."""
+    try:
+        names = [n for n in os.listdir(BACKUP_DIR) if BACKUP_NAME_RE.match(n)]
+    except OSError:
+        return []
+    out = []
+    for n in sorted(names, reverse=True):
+        try:
+            out.append({'name': n, 'size': os.path.getsize(os.path.join(BACKUP_DIR, n)),
+                        'taken': f'{n[5:9]}-{n[9:11]}-{n[11:13]} {n[14:16]}:{n[16:18]}'})
+        except OSError:
+            pass
+    return out
+
+def prune_backups():
+    """Keep every snapshot from the last two days, then one per day for a month."""
+    kept_days, daily_kept = set(), 0
+    for i, b in enumerate(list_backups()):
+        day = b['name'][5:13]
+        if i < BACKUP_KEEP_HOURLY:
+            kept_days.add(day)
+            continue
+        # Past the hourly window, keep the newest snapshot of each day until the
+        # daily allowance runs out. Counting distinct days, not files, is the
+        # point — an idle week must not use up the month.
+        if day not in kept_days and daily_kept < BACKUP_KEEP_DAILY:
+            kept_days.add(day)
+            daily_kept += 1
+            continue
+        try:
+            os.remove(os.path.join(BACKUP_DIR, b['name']))
+        except OSError:
+            pass
+
+def make_backup(force=False):
+    """Snapshot data.json. Skips when nothing changed, so an idle night doesn't
+    push a day of real history out of the retention window."""
+    if not os.path.exists(DATA_FILE):
+        return None
+    with _DATA_LOCK:
+        digest = _file_digest(DATA_FILE)
+        if digest is None:
+            return None
+        newest = list_backups()[:1]
+        if not force and newest:
+            if _file_digest(os.path.join(BACKUP_DIR, newest[0]['name'])) == digest:
+                return None
+        os.makedirs(BACKUP_DIR, exist_ok=True)
+        stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+        name, n = f'data-{stamp}.json', 1
+        # Two snapshots in the same second would otherwise silently overwrite
+        # each other — easy to do with the "Back up now" button.
+        while os.path.exists(os.path.join(BACKUP_DIR, name)):
+            n += 1
+            name = f'data-{stamp}-{n}.json'
+        dest = os.path.join(BACKUP_DIR, name)
+        with open(DATA_FILE, 'rb') as src, open(dest, 'wb') as out:
+            out.write(src.read())
+    prune_backups()
+    return name
+
+def backup_loop():
+    while True:
+        time.sleep(BACKUP_EVERY_SECONDS)
+        try:
+            name = make_backup()
+            if name:
+                print(f'[backup] {name}', flush=True)
+        except Exception:
+            # A failed snapshot must never take the pool app down with it.
+            import traceback
+            traceback.print_exc()
+
+def storage_warning():
+    """Non-empty when this deploy will lose its data on the next restart.
+
+    On a PaaS the code directory is rebuilt every deploy, so a data.json sitting
+    next to server.py is temporary storage wearing a convincing disguise: writes
+    succeed, the app looks healthy, and the club silently starts from scratch on
+    the next push. Only a mounted volume survives, and DATA_DIR is how it gets
+    pointed there.
+    """
+    if not IS_PUBLIC:
+        return ''      # a laptop or the pool's own machine keeps its disk
+    if not STORAGE_IS_PERSISTENT:
+        return ('This site has no permanent storage attached, so staff, schedules, '
+                'menu and sales are erased on every deploy.')
+    return ''
+
+STORAGE_WARNING = storage_warning()
+
 def default_data():
     return {'employees': [], 'chemicals': [], 'shifts': [], 'punches': [], 'announcements': [], 'resources': [], 'pool_status': 'open', 'shift_requests': [], 'notifications': [], 'shift_confirmations': {}, 'pools': [], 'breaks': [],
             'menu': [], 'layouts': [], 'reservations': [], 'orders': [], 'waitlist': [],
-            'kds_devices': [], 'passes': []}
+            'kds_devices': [], 'passes': [], 'inventory': [], 'inventory_log': []}
 
 # Entities that belong to a single pool and carry a poolId
 POOL_SCOPED = ('shifts', 'chemicals', 'punches', 'announcements', 'resources', 'shift_requests', 'notifications', 'breaks',
-               'menu', 'layouts', 'reservations', 'orders', 'waitlist', 'kds_devices', 'passes')
+               'menu', 'layouts', 'reservations', 'orders', 'waitlist', 'kds_devices', 'passes', 'inventory', 'inventory_log')
 
 # ── Apple Wallet ────────────────────────────────────────────────────────────
 # A .pkpass is a zip whose manifest is signed with an Apple-issued Pass Type ID
@@ -290,6 +458,105 @@ def next_ticket_num(data, pool_id):
     same_day = [o for o in data.get('orders', [])
                 if o.get('date') == today_str and str(o.get('poolId')) == str(pool_id)]
     return max([o.get('num') or 0 for o in same_day], default=0) + 1
+
+# ── Bar stock ──────────────────────────────────────────────────────────────
+# A stock item is something on the shelf, counted in whatever unit the bar
+# thinks in (bottle, can, oz). A menu item may carry a recipe, [{invId, amount}],
+# and every sale takes its recipe off the shelf. Items without one aren't tracked.
+STATIONS = ('kitchen', 'bar')
+BAR_ROLES = MANAGEMENT_ROLES + ('Bartender', 'Cashier')
+BAR_API = ('/api/bar', '/api/inventory/adjust', '/api/bar/open')
+LOG_KEEP = 2000
+
+
+def to_amount(v):
+    """A finite stock quantity, or None. float() alone lets 'nan' through."""
+    try:
+        f = round(float(v), 3)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return f if abs(f) < 1e7 else None
+
+
+def clean_recipe(data, pool_id, recipe):
+    known = {i['id'] for i in data.get('inventory', []) if i.get('poolId') == pool_id}
+    out = []
+    for row in (recipe if isinstance(recipe, list) else [])[:12]:
+        if not isinstance(row, dict):
+            continue
+        amount = to_amount(row.get('amount'))
+        if row.get('invId') in known and amount and amount > 0:
+            out.append({'invId': row['invId'], 'amount': amount})
+    return out
+
+
+def stock_needed(menu_by_id, lines):
+    need = {}
+    for li in lines:
+        for row in (menu_by_id.get(li.get('menuId')) or {}).get('recipe') or []:
+            need[row['invId']] = round(need.get(row['invId'], 0) + row['amount'] * li['qty'], 3)
+    return need
+
+
+def stock_short(data, need):
+    """Stock ids that can't cover this. An item deleted from stock doesn't block."""
+    have = {i['id']: i.get('qty', 0) for i in data.get('inventory', [])}
+    return [k for k, v in need.items() if k in have and have[k] + 1e-6 < v]
+
+
+def move_stock(data, item, delta, reason, by, note=''):
+    """Change one stock level and write down why, so a shortfall can be traced."""
+    before = item.get('qty', 0)
+    item['qty'] = round(before + delta, 3)
+    now = datetime.now()
+    log = data.setdefault('inventory_log', [])
+    log.insert(0, {'id': int(now.timestamp() * 1000), 'poolId': item.get('poolId'),
+                   'invId': item['id'], 'name': item.get('name', ''), 'unit': item.get('unit', ''),
+                   'delta': round(delta, 3), 'qty': item['qty'], 'reason': reason,
+                   'by': by, 'note': note, 'ts': now.strftime('%Y-%m-%d %H:%M')})
+    del log[LOG_KEEP:]
+    low = item.get('low') or 0
+    if delta < 0 and before > low >= item['qty']:
+        for e in data.get('employees', []):
+            if item.get('poolId') in (e.get('poolIds') or []) and e.get('role') in BAR_ROLES:
+                data.setdefault('notifications', []).insert(0, {
+                    'id': int(now.timestamp() * 1000) + len(data['notifications']) + 1,
+                    'empId': str(e['id']), 'poolId': item.get('poolId'),
+                    'title': f"📦 {item.get('name', 'Stock')} is low",
+                    'message': f"{item['qty']:g} {item.get('unit', '')} left.", 'read': False,
+                    'ts': now.strftime('%Y-%m-%d %H:%M')})
+
+
+def take_stock(data, order, menu_by_id, by):
+    """Take an order's ingredients off the shelf and remember exactly what went,
+    so voiding returns that and not whatever the recipe says later."""
+    need = stock_needed(menu_by_id, order['items'])
+    stock = {i['id']: i for i in data.get('inventory', [])}
+    order['stock'] = [{'invId': k, 'amount': v} for k, v in need.items() if k in stock]
+    for row in order['stock']:
+        move_stock(data, stock[row['invId']], -row['amount'], 'sale', by, f"Order #{order.get('num')}")
+
+
+def return_stock(data, order, by):
+    """Put a cancelled order back, but only if nobody started making it: a
+    poured drink is gone whether or not it was paid for."""
+    rows, order['stock'] = order.get('stock') or [], []
+    if any(st != 'new' for st in (order.get('prep') or {'': order.get('kitchen')}).values()):
+        return
+    stock = {i['id']: i for i in data.get('inventory', [])}
+    for row in rows:
+        if row['invId'] in stock:
+            move_stock(data, stock[row['invId']], row['amount'], 'void', by, f"Order #{order.get('num')} voided")
+
+
+def station_of(item):
+    return 'bar' if (item or {}).get('station') == 'bar' else 'kitchen'
+
+
+def start_prep(lines):
+    """Bar and kitchen work the same ticket separately, each at its own pace."""
+    return {st: 'new' for st in STATIONS if any(li.get('station') == st for li in lines)}
+
 
 def to_cents(v):
     """Money is stored as whole cents everywhere so totals never drift the way
@@ -356,7 +623,8 @@ def _guest_view(o):
                    'note': li.get('note', '')} for li in o.get('items', [])],
         'subtotal': o.get('subtotal', 0), 'tax': o.get('tax', 0), 'total': o.get('total', 0),
         'payment': o.get('payment'), 'created': o.get('created', ''),
-        'paidAt': o.get('paidAt'),
+        'paidAt': o.get('paidAt'), 'pickup': bool(o.get('pickup')),
+        'alcohol': bool(o.get('alcohol')),
     }
 
 def blank_layout(pool_id):
@@ -419,6 +687,24 @@ def load_data():
         save_data(data)
     return data
 
+def restore_problem(d):
+    """Why this file can't replace the club, or '' if it can."""
+    if not isinstance(d, dict) or not isinstance(d.get('employees'), list) \
+       or not isinstance(d.get('pools'), list):
+        return 'That is not a Mar-A-Lavitch backup file.'
+    for k, v in default_data().items():
+        if k in d and type(d[k]) is not type(v):
+            return f'That backup is damaged ("{k}" is not readable).'
+        if isinstance(v, list) and any(not isinstance(x, dict) for x in d.get(k, [])):
+            return f'That backup is damaged ("{k}" is not readable).'
+    if any('id' not in x for x in d['employees'] + d['pools']):
+        return 'That backup is damaged (a record has no id).'
+    if IS_PUBLIC and not ADMIN_PASSWORD and not any(
+            e.get('password') and e.get('role') in MANAGEMENT_ROLES for e in d['employees']):
+        return 'Nobody in that backup could sign in here: no manager in it has a password.'
+    return ''
+
+
 def save_data(data):
     os.makedirs(os.path.dirname(DATA_FILE), exist_ok=True)
     # Write to a temp file then atomically replace, so a concurrent reader never
@@ -441,6 +727,14 @@ MIMES = {
 
 def guess_mime(path):
     return MIMES.get(os.path.splitext(path)[1].lower(), 'text/html; charset=utf-8')
+
+# The only files the catch-all route will hand out. This used to be "anything in
+# the app folder", which on a host without a volume included data.json, the
+# backups and the key that signs sessions. Pages have their own routes.
+STATIC_FILES = frozenset((
+    'app-url.js', 'jsQR.js', 'pos-shared.js', 'standalone.js', 'starter-data.js',
+))
+
 
 def serve_file(handler, path, mime=None):
     mime = mime or guess_mime(path)
@@ -496,8 +790,14 @@ class Handler(BaseHTTPRequestHandler):
             if hmac.compare_digest(tok, d.get('token', '')):
                 today = datetime.now().strftime('%Y-%m-%d %H:%M')
                 if d.get('lastSeen') != today:
-                    d['lastSeen'] = today
-                    save_data(data)
+                    # Re-read under the lock: this runs on a GET, and saving the
+                    # copy read above would undo any order rung in meanwhile.
+                    with _DATA_LOCK:
+                        fresh = load_data()
+                        for fd in fresh.get('kds_devices', []):
+                            if fd.get('id') == d.get('id'):
+                                fd['lastSeen'] = today
+                        save_data(fresh)
                 return d
         return None
 
@@ -555,6 +855,9 @@ class Handler(BaseHTTPRequestHandler):
             if path in KITCHEN_API and self.kitchen_device():
                 return True
             self.send_json({'ok': False, 'error': 'Sign in required'}, 401)
+            return False
+        if path in BAR_API and user.get('role') not in BAR_ROLES:
+            self.send_json({'ok': False, 'error': 'Bar access required'}, 403)
             return False
         if path in MANAGEMENT_API and user.get('role') not in MANAGEMENT_ROLES:
             self.send_json({'ok': False, 'error': 'Management access required'}, 403)
@@ -653,7 +956,17 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def client_key(self, kind):
+        # The host's proxy appends the real caller last; anything before that is
+        # whatever the caller typed.
+        fwd = (self.headers.get('X-Forwarded-For') or '').split(',')[-1].strip() if IS_PUBLIC else ''
+        return (kind, fwd or self.client_address[0])
+
     def send_json(self, data, status=200, session=None, end_session=False):
+        # Every wrong password, claim code or guest lookup is refused from here.
+        if getattr(self, '_guess_key', None) and status in (401, 404):
+            note_fail(self._guess_key)
+        self._guess_key = None
         body = json.dumps(data).encode()
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')
@@ -704,12 +1017,10 @@ class Handler(BaseHTTPRequestHandler):
                 # just hands back "Employee not found" to someone already locked out.
                 'admin_available': bool(ADMIN_PASSWORD),
                 'needs_claim': nobody_can_sign_in(d),
-                # The dashboard warns on this. Only meaningful on a cloud host —
-                # a laptop's own disk survives perfectly well.
-                'storage_ephemeral': IS_PUBLIC and not STORAGE_IS_PERSISTENT,
                 # Nobody enrolled and no admin password configured: the club
                 # still has to be created, so the dashboard opens unlocked.
                 'setup_mode': not d.get('employees') and not ADMIN_PASSWORD,
+                'storage_warning': STORAGE_WARNING,
             })
             return
 
@@ -718,7 +1029,11 @@ class Handler(BaseHTTPRequestHandler):
             # else: no staff, no sales, no other guests' orders.
             q = parse_qs(urlparse(self.path).query)
             pool_id = _int_or_none((q.get('pool') or [None])[0])
+            station = (q.get('station') or [None])[0]
             d = load_data()
+            # A plain /bar link with no code in it still works at a one-pool club.
+            if pool_id is None and len(d.get('pools', [])) == 1:
+                pool_id = d['pools'][0]['id']
             pool = next((x for x in d.get('pools', []) if x['id'] == pool_id), None)
             if not pool:
                 self.send_json({'ok': False, 'error': 'Unknown pool'}, 404); return
@@ -730,13 +1045,19 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({
                 'ok': True,
                 'pool': {'id': pool['id'], 'name': pool.get('name', ''),
-                         'status': pool.get('status', 'open'), 'tax_rate': pool.get('tax_rate', 0)},
+                         'status': pool.get('status', 'open'), 'tax_rate': pool.get('tax_rate', 0),
+                         'bar_open': bool(pool.get('bar_open'))},
+                'has_bar': any(m.get('poolId') == pool_id and m.get('active') is not False
+                               and station_of(m) == 'bar' for m in d.get('menu', [])),
                 'seats': sorted(seats, key=lambda s: _label_key(s['label'])),
                 'menu': [{'id': m['id'], 'name': m['name'], 'price': m['price'],
                           'category': m.get('category', 'General'), 'emoji': m.get('emoji', ''),
-                          'desc': m.get('desc', ''), 'taxable': m.get('taxable', True)}
+                          'desc': m.get('desc', ''), 'taxable': m.get('taxable', True),
+                          'station': station_of(m), 'alcohol': bool(m.get('alcohol')),
+                          'soldOut': bool(stock_short(d, stock_needed({m['id']: m}, [{'menuId': m['id'], 'qty': 1}])))}
                          for m in d.get('menu', [])
-                         if m.get('poolId') == pool_id and m.get('active') is not False],
+                         if m.get('poolId') == pool_id and m.get('active') is not False
+                         and (station not in STATIONS or station_of(m) == station)],
             })
             return
 
@@ -762,7 +1083,26 @@ class Handler(BaseHTTPRequestHandler):
 
         if p in ('/order', '/guest', '/guest.html', '/drinks'):
             serve_file(self, 'guest.html')
-        elif p in ('/', '/index.html', '/maralavitchmanagement'):
+        elif p in ('/bar', '/bar.html'):
+            # Customers' own page. It only ever talks to /api/guest/*.
+            serve_file(self, 'bar.html')
+        elif p in ('/bar-stock', '/bar-stock.html'):
+            serve_file(self, 'bar-stock.html')
+        elif p == '/api/bar':
+            d = load_data()
+            pid = _int_or_none(parse_qs(urlparse(self.path).query).get('poolId', [None])[0])
+            pool = next((x for x in d['pools'] if x['id'] == pid), d['pools'][0])
+            pid = pool['id']
+            u = self.current_user() or {}
+            self.send_json({
+                'ok': True, 'manager': not u or u.get('role') in MANAGEMENT_ROLES, 'name': u.get('name', ''),
+                'pool': {'id': pid, 'name': pool.get('name', ''), 'bar_open': bool(pool.get('bar_open'))},
+                'pools': [{'id': x['id'], 'name': x.get('name', '')} for x in d['pools']],
+                'inventory': [i for i in d['inventory'] if i.get('poolId') == pid],
+                'menu': [m for m in d['menu'] if m.get('poolId') == pid],
+                'log': [x for x in d['inventory_log'] if x.get('poolId') == pid][:150],
+            })
+        elif p in ('/', '/index.html', '/pool-manager.html', '/maralavitchmanagement'):
             serve_file(self, 'pool-manager.html')
         elif p in ('/quicklog', '/quicklog.html'):
             # Redirect to merged staff portal
@@ -804,6 +1144,27 @@ class Handler(BaseHTTPRequestHandler):
                                        'start': res.get('start', ''),
                                        'status': res.get('status')} if res else None),
                             'wallet': PKPASS_READY})
+        elif p == '/api/backups':
+            self.send_json({'ok': True, 'backups': list_backups()[:60],
+                            'dir': BACKUP_DIR, 'ephemeral': bool(STORAGE_WARNING)})
+        elif p == '/api/backup/download':
+            # The filename is attacker-controlled in principle, so it is matched
+            # against the exact pattern the writer uses rather than merely
+            # cleaned — no traversal, no reading anything else off the volume.
+            name = parse_qs(urlparse(self.path).query).get('name', [''])[0]
+            if not BACKUP_NAME_RE.match(name):
+                self.send_json({'ok': False, 'error': 'Unknown backup'}, 400); return
+            full = os.path.join(BACKUP_DIR, name)
+            if not os.path.exists(full):
+                self.send_json({'ok': False, 'error': 'Unknown backup'}, 404); return
+            with open(full, 'rb') as f:
+                body = f.read()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Disposition', f'attachment; filename="{name}"')
+            self.send_header('Content-Length', len(body))
+            self.end_headers()
+            self.wfile.write(body)
         elif p in ('/kds', '/kds.html', '/kitchen'):
             serve_file(self, 'kds.html')
         elif p in ('/print-qr', '/print-qr.html'):
@@ -826,6 +1187,15 @@ class Handler(BaseHTTPRequestHandler):
                 se = {k: v for k, v in e.items() if k != 'password'}
                 se['has_password'] = bool(e.get('password'))
                 out['employees'].append(se)
+            # A guest's ticket token is that guest's alone, and a screen's key
+            # would let a guard pose as the kitchen.
+            # The stock log is long and only the bar page reads it.
+            out.pop('inventory_log', None)
+            out['orders'] = [{k: v for k, v in o.items() if k != 'guestToken'}
+                             for o in d.get('orders', [])]
+            user = self.current_user()
+            if user and user.get('role') not in MANAGEMENT_ROLES:
+                out['kds_devices'] = []
             self.send_json(out)
         elif p == '/api/orders':
             # Lightweight feed for the kitchen display and the waiters' status card.
@@ -862,7 +1232,13 @@ class Handler(BaseHTTPRequestHandler):
         elif p == '/api/ip':
             self.send_json({'ip': get_local_ip(), 'host': get_mdns_host(), 'port': PORT, 'base_url': get_base_url()})
         elif p.startswith('/photos/'):
+            # Clock-out photos are staff records: signed-in people only, and only
+            # names /api/photo writes, so "../" can't reach the rest of the disk.
+            if not self.current_user():
+                self.send_response(404); self.send_header('Content-Length', '0'); self.end_headers(); return
             fname = p[8:]
+            if not re.fullmatch(r'photo_\d+\.jpg', fname):
+                fname = 'none'
             photo_path = os.path.join(PHOTOS_DIR, fname)
             if os.path.exists(photo_path):
                 with open(photo_path, 'rb') as f:
@@ -874,8 +1250,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(body)
             else:
                 self.send_response(404); self.end_headers()
-        else:
+        elif p.lstrip('/') in STATIC_FILES:
             serve_file(self, p)
+        else:
+            self.send_response(404)
+            self.send_header('Content-Length', '0')
+            self.end_headers()
 
     def do_POST(self):
         # Hold the data lock across the whole read-modify-write so simultaneous
@@ -897,12 +1277,36 @@ class Handler(BaseHTTPRequestHandler):
     def _handle_post(self):
         p = urlparse(self.path).path
         length = int(self.headers.get('Content-Length', 0))
-        body = json.loads(self.rfile.read(length)) if length else {}
+        if length > MAX_BODY:
+            self.close_connection = True
+            self.send_json({'ok': False, 'error': 'That upload is too large.'}, 413); return
+        try:
+            body = json.loads(self.rfile.read(length)) if length else {}
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            self.send_json({'ok': False, 'error': 'Bad request'}, 400); return
         data = load_data()
         ts = lambda: int(datetime.now().timestamp() * 1000)
 
         if not self.require_session(p):
             return
+
+        self._guess_key = None
+        if p in ('/api/auth', '/api/guest/signin'):
+            # The whole club shares one Wi-Fi address, so count per account:
+            # one guard's typos must not lock out everybody else.
+            key = self.client_key(p) + (str(body.get('empId', '')),)
+            if too_many_fails(key, 30 if p == '/api/guest/signin' else FAIL_LIMIT):
+                self.send_json({'ok': False, 'error': 'Too many wrong tries. Wait ten minutes, then try again.'}, 429); return
+            self._guess_key = key
+
+        # Guards punch themselves; only management may punch somebody else.
+        if p.startswith('/api/punch'):
+            user = self.current_user()
+            if user and user.get('role') not in MANAGEMENT_ROLES \
+               and str(body.get('empId')) != str(user.get('id')):
+                self.send_json({'ok': False, 'error': 'You can only clock yourself in or out.'}, 403); return
 
         if p == '/api/chemical':
             body['id'] = ts()
@@ -922,24 +1326,29 @@ class Handler(BaseHTTPRequestHandler):
             body['id'] = ts()
             if not isinstance(body.get('poolIds'), list):
                 body['poolIds'] = []
-            # On a public site, an account with no password can't sign in. If
-            # this account would be the ONLY one — no other passworded account,
-            # no ADMIN_PASSWORD — saving it passwordless locks the entire club
-            # with nobody left who could fix it. Refuse up front instead.
-            if IS_PUBLIC and not ADMIN_PASSWORD and not body.get('password') \
-               and not any(e.get('password') for e in data['employees']):
+            # Once this account exists the setup door shuts. If it can't sign in
+            # as management, the whole club is locked with nobody to fix it.
+            first_way_in = IS_PUBLIC and not ADMIN_PASSWORD and not any(
+                e.get('password') and e.get('role') in MANAGEMENT_ROLES for e in data['employees'])
+            if first_way_in and (not body.get('password') or body.get('role') not in MANAGEMENT_ROLES):
                 self.send_json({'ok': False, 'error':
-                    'This is the only account that could sign in, so it needs a password — '
-                    'without one, everybody (including you) is locked out of this site.'}, 400)
+                    'Add yourself first: choose the Owner or Manager role and set a password. '
+                    'Otherwise everybody, including you, is locked out of this site.'}, 400)
                 return
+            was_setup = not data['employees'] and not self.current_user()
             if body.get('password'):
                 body['password'] = hash_password(body['password'])
             data['employees'].append(body)
             save_data(data)
             safe = {k: v for k, v in body.items() if k != 'password'}
-            self.send_json({'ok': True, 'employee': safe})
+            # The person who just set the club up is signed in as that account,
+            # rather than every click after this failing with "Sign in required".
+            self.send_json({'ok': True, 'employee': safe},
+                           session=str(body['id']) if was_setup and body.get('role') in MANAGEMENT_ROLES else None)
 
         elif p == '/api/employee/delete':
+            if is_last_way_in(data, body.get('id')):
+                self.send_json({'ok': False, 'error': LAST_WAY_IN}, 400); return
             data['employees'] = [e for e in data['employees'] if e['id'] != body['id']]
             save_data(data)
             self.send_json({'ok': True})
@@ -1012,6 +1421,8 @@ class Handler(BaseHTTPRequestHandler):
             if emp:
                 if body.get('password'):
                     emp['password'] = hash_password(body['password'])
+                elif is_last_way_in(data, emp['id']):
+                    self.send_json({'ok': False, 'error': LAST_WAY_IN}, 400); return
                 elif 'password' in emp:
                     del emp['password']
                 save_data(data)
@@ -1363,7 +1774,7 @@ class Handler(BaseHTTPRequestHandler):
         elif p == '/api/break':
             # Only managers and staffers may assign breaks
             assigner = next((e for e in data['employees'] if str(e['id']) == str(body.get('assignedBy', ''))), None)
-            if not assigner or assigner.get('role') not in ('Manager', 'Staffer'):
+            if not assigner or assigner.get('role') not in MANAGEMENT_ROLES:
                 self.send_json({'ok': False, 'error': 'Only managers and staffers can assign breaks.'}, 403)
             else:
                 body['id'] = ts()
@@ -1438,6 +1849,9 @@ class Handler(BaseHTTPRequestHandler):
             body.setdefault('desc', '')
             body.setdefault('taxable', True)
             body.setdefault('active', True)
+            body['station'] = station_of(body)
+            body['alcohol'] = bool(body.get('alcohol'))
+            body['recipe'] = clean_recipe(data, body.get('poolId'), body.get('recipe'))
             data.setdefault('menu', []).append(body)
             save_data(data)
             self.send_json({'ok': True, 'item': body})
@@ -1451,9 +1865,13 @@ class Handler(BaseHTTPRequestHandler):
                     item[k] = (body[k] or '').strip()
             if 'price' in body:
                 item['price'] = to_cents(body['price'])
-            for k in ('taxable', 'active'):
+            for k in ('taxable', 'active', 'alcohol'):
                 if k in body:
                     item[k] = bool(body[k])
+            if 'station' in body:
+                item['station'] = station_of(body)
+            if 'recipe' in body:
+                item['recipe'] = clean_recipe(data, item.get('poolId'), body['recipe'])
             save_data(data)
             self.send_json({'ok': True, 'item': item})
 
@@ -1480,6 +1898,62 @@ class Handler(BaseHTTPRequestHandler):
             data.setdefault('menu', []).extend(added)
             save_data(data)
             self.send_json({'ok': True, 'count': len(added)})
+
+        # ── Bar stock ───────────────────────────────────────────────────────
+        elif p == '/api/inventory':
+            name = (body.get('name') or '').strip()[:60]
+            low, cost = to_amount(body.get('low') or 0), to_cents(body.get('cost'))
+            if not name:
+                self.send_json({'ok': False, 'error': 'Give it a name.'}, 400); return
+            if low is None or low < 0:
+                self.send_json({'ok': False, 'error': 'The low-stock number is not a number.'}, 400); return
+            fields = {'name': name, 'unit': (body.get('unit') or 'each').strip()[:20],
+                      'category': (body.get('category') or '').strip()[:30], 'low': low, 'cost': cost}
+            item = next((i for i in data['inventory'] if i['id'] == body.get('id')), None)
+            if item:
+                item.update(fields)          # the count only ever moves through /adjust
+            else:
+                qty = to_amount(body.get('qty') or 0)
+                if qty is None or qty < 0:
+                    self.send_json({'ok': False, 'error': 'How many are there? That is not a number.'}, 400); return
+                if not any(x['id'] == body.get('poolId') for x in data['pools']):
+                    self.send_json({'ok': False, 'error': 'Unknown pool'}, 400); return
+                item = {'id': max([ts()] + [i['id'] + 1 for i in data['inventory']]),
+                        'poolId': body['poolId'], 'qty': 0, **fields}
+                data['inventory'].append(item)
+                if qty:
+                    move_stock(data, item, qty, 'count', (self.current_user() or {}).get('name', ''), 'Starting count')
+            save_data(data)
+            self.send_json({'ok': True, 'item': item})
+
+        elif p == '/api/inventory/adjust':
+            item = next((i for i in data['inventory'] if i['id'] == body.get('id')), None)
+            amount, mode = to_amount(body.get('amount')), body.get('mode')
+            if not item:
+                self.send_json({'ok': False, 'error': 'That stock item is gone. Refresh the page.'}, 404); return
+            if amount is None or amount < 0 or mode not in ('receive', 'waste', 'count') or (mode != 'count' and not amount):
+                self.send_json({'ok': False, 'error': 'Enter a number.'}, 400); return
+            delta = {'receive': amount, 'waste': -amount, 'count': amount - item.get('qty', 0)}[mode]
+            move_stock(data, item, delta, mode, (self.current_user() or {}).get('name', ''),
+                       (body.get('note') or '').strip()[:120])
+            save_data(data)
+            self.send_json({'ok': True, 'item': item})
+
+        elif p == '/api/inventory/delete':
+            data['inventory'] = [i for i in data['inventory'] if i['id'] != body.get('id')]
+            for m in data['menu']:
+                if m.get('recipe'):
+                    m['recipe'] = [x for x in m['recipe'] if x['invId'] != body.get('id')]
+            save_data(data)
+            self.send_json({'ok': True})
+
+        elif p == '/api/bar/open':
+            pool = next((x for x in data['pools'] if x['id'] == body.get('poolId')), None)
+            if not pool:
+                self.send_json({'ok': False, 'error': 'Unknown pool'}, 404); return
+            pool['bar_open'] = bool(body.get('open'))
+            save_data(data)
+            self.send_json({'ok': True, 'bar_open': pool['bar_open']})
 
         # ── Deck layout ─────────────────────────────────────────────────────
         elif p == '/api/layout':
@@ -1579,6 +2053,29 @@ class Handler(BaseHTTPRequestHandler):
             data.setdefault('passes', []).append(rec)
             save_data(data)
             self.send_json({'ok': True, 'pass': rec})
+
+        elif p == '/api/backup':
+            name = make_backup(force=True)
+            self.send_json({'ok': True, 'name': name, 'backups': list_backups()[:20]})
+
+        elif p == '/api/restore':
+            # Bring a whole club in from a backup file: how the real staff and
+            # menu get from the office computer onto the website, and the way
+            # back after a bad day.
+            incoming = body.get('data')
+            problem = restore_problem(incoming)
+            if problem:
+                self.send_json({'ok': False, 'error': problem}, 400); return
+            make_backup(force=True)      # so a wrong file can itself be undone
+            club = default_data()
+            club.update({k: v for k, v in incoming.items() if k in club})
+            for e in club['employees']:
+                if is_legacy_password(e.get('password')):
+                    e['password'] = hash_password(e['password'])
+            migrate(club)
+            save_data(club)
+            self.send_json({'ok': True, 'employees': len(club['employees']),
+                            'pools': len(club['pools']), 'menu': len(club['menu'])})
 
         elif p == '/api/pass/delete':
             data['passes'] = [x for x in data.get('passes', []) if x['id'] != body.get('id')]
@@ -1807,7 +2304,8 @@ class Handler(BaseHTTPRequestHandler):
                 mods = [str(m).strip()[:40] for m in (li.get('mods') or []) if str(m).strip()][:8]
                 lines.append({'menuId': li.get('menuId'), 'name': name, 'price': price,
                               'qty': qty, 'note': (li.get('note') or '').strip(),
-                              'mods': mods, 'total': line_total})
+                              'mods': mods, 'total': line_total,
+                              'station': station_of(src)})
             if not lines:
                 self.send_json({'ok': False, 'error': 'Order is empty'}, 400); return
             tax = int(round(taxable_base * tax_rate / 100.0))
@@ -1846,7 +2344,10 @@ class Handler(BaseHTTPRequestHandler):
                 'createdTs': int(datetime.now().timestamp() * 1000),
                 'startedTs': None, 'readyTs': None, 'servedTs': None,
                 'kitchenNote': (body.get('kitchenNote') or '').strip(),
+                'prep': start_prep(lines),
+                'alcohol': any((menu_by_id.get(li['menuId']) or {}).get('alcohol') for li in lines),
             }
+            take_stock(data, order, menu_by_id, order['empName'])
             data.setdefault('orders', []).insert(0, order)
             save_data(data)
             self.send_json({'ok': True, 'order': order})
@@ -1865,6 +2366,12 @@ class Handler(BaseHTTPRequestHandler):
             layout = next((l for l in data.get('layouts', []) if l.get('poolId') == pool_id), None)
             seat = next((s for s in ((layout or {}).get('seats') or [])
                          if str(s['id']) == str(body.get('seatId'))), None)
+            # Collected from the bar, so it needs a name to call instead of a chair.
+            pickup = bool(body.get('pickup'))
+            if pickup:
+                seat = {'id': None, 'label': ''}
+                if not (body.get('guestName') or '').strip():
+                    self.send_json({'ok': False, 'error': 'Add your name so we can call it out.'}, 400); return
             if not seat:
                 self.send_json({'ok': False, 'error': 'Pick which chair you\'re at so we know where to bring it.'}, 400); return
 
@@ -1884,9 +2391,23 @@ class Handler(BaseHTTPRequestHandler):
                     taxable_base += line_total
                 lines.append({'menuId': src['id'], 'name': src['name'], 'price': src['price'],
                               'qty': qty, 'note': (li.get('note') or '').strip()[:120],
-                              'total': line_total})
+                              'total': line_total, 'station': station_of(src)})
             if not lines:
                 self.send_json({'ok': False, 'error': 'Your order is empty.'}, 400); return
+            at_bar = any(li['station'] == 'bar' for li in lines)
+            if at_bar and not pool.get('bar_open'):
+                self.send_json({'ok': False, 'error': 'The bar is closed right now.'}, 409); return
+            if pickup and any(li['station'] != 'bar' for li in lines):
+                self.send_json({'ok': False, 'error': 'Only bar items can be picked up at the bar.'}, 400); return
+            alcohol = any(menu_by_id[li['menuId']].get('alcohol') for li in lines)
+            if alcohol and body.get('is21') is not True:
+                self.send_json({'ok': False, 'error': 'You must be 21 or older to order alcohol.'}, 403); return
+            short = stock_short(data, stock_needed(menu_by_id, lines))
+            if short:
+                gone = [li['name'] for li in lines
+                        if any(x['invId'] in short for x in menu_by_id[li['menuId']].get('recipe') or [])]
+                self.send_json({'ok': False, 'soldOut': True, 'error':
+                    f"Sorry, we don't have enough left for: {', '.join(dict.fromkeys(gone))}."}, 409); return
 
             tax = int(round(taxable_base * float(pool.get('tax_rate') or 0) / 100.0))
             method = body.get('payment') if body.get('payment') in ('deliver', 'account') else 'deliver'
@@ -1899,6 +2420,7 @@ class Handler(BaseHTTPRequestHandler):
                 'poolId': pool_id,
                 'seatId': seat['id'], 'seatLabel': seat.get('label', ''),
                 'guestName': (body.get('guestName') or '').strip()[:60] or 'Chair ' + seat.get('label', ''),
+                'pickup': pickup, 'alcohol': alcohol, 'prep': start_prep(lines),
                 'items': lines,
                 'subtotal': subtotal, 'taxRate': float(pool.get('tax_rate') or 0),
                 'tax': tax, 'tip': 0, 'total': subtotal + tax,
@@ -1923,15 +2445,17 @@ class Handler(BaseHTTPRequestHandler):
                 'guestToken': secrets.token_urlsafe(16),
                 'guestContact': (body.get('contact') or '').strip()[:120],
             }
+            take_stock(data, order, menu_by_id, 'Guest order')
             data.setdefault('orders', []).insert(0, order)
 
             # Tell the floor a chair just ordered — nobody is watching the pass.
             for e in data.get('employees', []):
-                if pool_id in (e.get('poolIds') or []) and e.get('role') in MANAGEMENT_ROLES + ('Cashier', 'Head Guard'):
+                if pool_id in (e.get('poolIds') or []) and e.get('role') in MANAGEMENT_ROLES + (('Cashier', 'Bartender') if pickup else ('Cashier', 'Bartender', 'Head Guard')):
                     data.setdefault('notifications', []).insert(0, {
                         'id': ts() + len(data.get('notifications', [])) + 1,
                         'empId': str(e['id']), 'poolId': pool_id,
-                        'title': f"📱 Chair {order['seatLabel']} ordered",
+                        'title': (f"🍸 {order['guestName']} ordered at the bar" if pickup
+                                  else f"📱 Chair {order['seatLabel']} ordered"),
                         'message': ', '.join(f"{li['qty']}× {li['name']}" for li in lines) + f" · {money_str(order['total'])}",
                         'read': False, 'ts': datetime.now().strftime('%Y-%m-%d %H:%M'),
                     })
@@ -2006,9 +2530,18 @@ class Handler(BaseHTTPRequestHandler):
             if state not in KITCHEN_FLOW:
                 self.send_json({'ok': False, 'error': f'Unknown kitchen state: {state}'}, 400); return
             prev = order.get('kitchen')
+            # One station moving its half along must not call the other half
+            # ready. The ticket as a whole is only as far as its slowest part.
+            prep = order.get('prep') or {}
+            if body.get('station') in prep:
+                prep[body['station']] = state
+                state = min(prep.values(), key=KITCHEN_FLOW.index)
+            else:
+                for st in prep:
+                    prep[st] = state
             order['kitchen'] = state
             stamp = KITCHEN_STAMPS.get(state)
-            if stamp:
+            if stamp and state != prev:
                 order[stamp] = int(datetime.now().timestamp() * 1000)
             order['bumpedBy'] = body.get('byName', '')
             # Tell the waiter their food is up — they're out on the deck, not
@@ -2038,6 +2571,8 @@ class Handler(BaseHTTPRequestHandler):
             order = next((o for o in data.get('orders', []) if o['id'] == body.get('id')), None)
             if not order:
                 self.send_json({'ok': False, 'error': 'Not found'}, 404); return
+            if order.get('status') != 'void':
+                return_stock(data, order, (self.current_user() or {}).get('name', ''))
             order['status'] = 'void'
             order['voidReason'] = (body.get('reason') or '').strip()
             order['settled'] = True
@@ -2067,21 +2602,23 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({'error': 'not found'}, 404)
 
 if __name__ == '__main__':
+    try:
+        first = make_backup()
+        print(f'[backup] startup snapshot: {first or "already current"}', flush=True)
+    except Exception:
+        pass
+    threading.Thread(target=backup_loop, daemon=True).start()
+    if STORAGE_WARNING:
+        print('=' * 72)
+        print('!!  DATA WILL NOT SURVIVE THE NEXT DEPLOY')
+        print('!!  ' + STORAGE_WARNING)
+        print('!!  Railway: add a Volume mounted at /data, the app finds it by itself')
+        print('=' * 72, flush=True)
     ip = get_local_ip()
     print(f"Pool Manager → http://localhost:{PORT}", flush=True)
     print(f'Guard QR URL → http://{ip}:{PORT}/quicklog')
     print(f'Data directory → {DATA_DIR}'
           f'{"" if STORAGE_IS_PERSISTENT else "  (not a mounted volume)"}', flush=True)
-    if IS_PUBLIC and not STORAGE_IS_PERSISTENT:
-        print('\n  ' + '!' * 58, flush=True)
-        print('  DATA WILL BE LOST ON THE NEXT DEPLOY.', flush=True)
-        print('  This host has no volume mounted, so the club lives inside the', flush=True)
-        print('  container: employees, menu, deck layout and sales all reset to', flush=True)
-        print('  empty every time you push.', flush=True)
-        print('', flush=True)
-        print('  Fix: add a volume in your hosting dashboard and mount it at', flush=True)
-        print('  /data (or set DATA_DIR to wherever you mounted it).', flush=True)
-        print('  ' + '!' * 58 + '\n', flush=True)
     # Loud on purpose: if this prints, nobody can currently sign in, and this
     # code is the only way back in short of an ADMIN_PASSWORD.
     if nobody_can_sign_in(load_data()):

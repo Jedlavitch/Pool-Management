@@ -229,6 +229,9 @@ select,.icon-btn{
 let poolId   = Number(localStorage.getItem('kds_pool')) || null;
 let poolName = '';
 let orders   = [];
+// /kds?station=bar is the bartender's screen: only drinks, at the bar's own pace.
+const STATION = ['bar','kitchen'].includes(new URLSearchParams(location.search).get('station'))
+  ? new URLSearchParams(location.search).get('station') : '';
 let soundOn  = localStorage.getItem('kds_sound') !== 'off';
 let seenIds  = null;    // null until first load, so we don't chime for a full board
 let lastOk   = Date.now();
@@ -316,7 +319,7 @@ function heat(mins) { return mins >= LATE_MIN ? 'late' : mins >= WARN_MIN ? 'war
 // ══ Render ════════════════════════════════════════════════════════════════
 function ticket(o) {
   const mins = ageMin(o), h = heat(mins);
-  const next = { new:['preparing','Start Cooking','b-cook'], preparing:['ready','Food Up ✓','b-ready'],
+  const next = { new:['preparing', STATION === 'bar' ? 'Start Making' : 'Start Cooking','b-cook'], preparing:['ready', STATION === 'bar' ? 'Ready ✓' : 'Food Up ✓','b-ready'],
                  ready:['served','Picked Up ✓','b-ready'] }[o.kitchen];
   const back = { preparing:'new', ready:'preparing' }[o.kitchen];
   return `
@@ -339,6 +342,8 @@ function ticket(o) {
             ${i.note ? `<span class="it-note">↳ ${esc(i.note)}</span>` : ''}</span>
         </div>`).join('')}
     </div>
+    ${o.alcohol && STATION !== 'kitchen' ? '<div class="tk-note">🪪 <b>Check ID</b> — 21+</div>' : ''}
+    ${o.pickup ? '<div class="tk-note">🍸 Picking up at the bar</div>' : ''}
     ${o.kitchenNote ? `<div class="tk-note">📝 ${esc(o.kitchenNote)}</div>` : ''}
     <div class="tk-actions">
       ${back ? `<button class="b-min" onclick="bump(${o.id},'${back}')" title="Back a step">↩</button>` : ''}
@@ -359,7 +364,7 @@ function render() {
     const list = orders.filter(o => o.kitchen === st);   // already oldest-first
     const el = document.getElementById('col-' + st);
     el.innerHTML = list.length ? list.map(ticket).join('')
-      : `<div class="col-empty">${st === 'new' ? 'No orders on the rail' : st === 'preparing' ? 'Nothing on the grill' : 'Nothing waiting'}</div>`;
+      : `<div class="col-empty">${st === 'new' ? 'No orders on the rail' : st === 'preparing' ? STATION === 'bar' ? 'Nothing being made' : 'Nothing on the grill' : 'Nothing waiting'}</div>`;
   });
   document.getElementById('c-new').textContent   = orders.filter(o => o.kitchen === 'new').length;
   document.getElementById('c-cook').textContent  = orders.filter(o => o.kitchen === 'preparing').length;
@@ -461,6 +466,12 @@ async function _load() {
 
     // A voided tab is off the board entirely — nobody should still be cooking it.
     orders = (d.orders || []).filter(o => o.status !== 'void' && o.kitchen);
+    if (STATION) {
+      orders = orders.filter(o => (o.prep || {[ 'kitchen' ]: o.kitchen})[STATION]).map(o => ({
+        ...o, kitchen: (o.prep || {kitchen: o.kitchen})[STATION],
+        items: o.items.filter(i => (i.station || 'kitchen') === STATION),
+      }));
+    }
 
     // Chime for tickets that appeared since the last poll
     const live = orders.filter(o => o.kitchen === 'new').map(o => o.id);
@@ -477,7 +488,7 @@ async function _load() {
 async function bump(id, kitchen) {
   const o = orders.find(x => x.id === id);
   if (o) { o.kitchen = kitchen; if (kitchen === 'ready') o.readyTs = Date.now(); render(); }  // optimistic
-  await post('/api/order/kitchen', {id, kitchen, byName: 'Kitchen'});
+  await post('/api/order/kitchen', {id, kitchen, byName: STATION === 'bar' ? 'Bar' : 'Kitchen', station: STATION || undefined});
   load();
 }
 async function voidTicket(id, num) {
@@ -499,6 +510,18 @@ function clock() {
 }
 
 // ══ Init ══════════════════════════════════════════════════════════════════
+if (STATION === 'bar') {
+  document.title = 'Bar Display';
+  document.querySelector('#gate h2').textContent = '🍸 Bar Display';
+  // Same board, a bartender's words. Only the text changes, not the markup.
+  const words = { '🍔': '🍸', 'Kitchen Display': 'Bar Display', 'Cooking': 'Making', 'Call the Waiter': 'Call the Guest' };
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const n = walk.currentNode;
+    if (n.parentElement.closest('script,style')) continue;
+    for (const [from, to] of Object.entries(words)) if (n.data.includes(from)) n.data = n.data.replace(from, to);
+  }
+}
 document.getElementById('snd-btn').classList.toggle('off', !soundOn);
 document.getElementById('snd-btn').textContent = soundOn ? '🔔' : '🔕';
 // Browsers hold audio until the screen is touched once — wake it on any tap.

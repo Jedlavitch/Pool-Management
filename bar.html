@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="theme-color" content="#0b3b4a"/>
+<title>Order from the bar</title>
+<style>
+:root{--bg:#f4f7f6;--card:#fff;--ink:#12292f;--mut:#566b70;--line:#d7e0df;--brand:#0b3b4a;--accent:#c2410c;--ok:#15803d;--soft:#e6efee}
+@media (prefers-color-scheme:dark){:root{--bg:#0c1a1e;--card:#14272d;--ink:#eaf3f2;--mut:#9db3b6;--line:#29424a;--brand:#0a2c37;--accent:#ea7a3c;--ok:#4ade80;--soft:#1c343b}}
+*{box-sizing:border-box;margin:0}
+body{font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:110px}
+header{background:var(--brand);color:#fff;padding:22px 18px 18px}
+header h1{font-size:1.5rem;line-height:1.2}
+header p{opacity:.85;font-size:.95rem;margin-top:4px}
+main{max-width:560px;margin:0 auto;padding:14px 16px}
+h2{font-size:1.05rem;margin:22px 0 8px}
+.row{display:flex;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)}
+.row .em{font-size:1.6rem;width:34px;text-align:center}
+.row .nm{flex:1;min-width:0}
+.row small{display:block;color:var(--mut);font-size:.86rem}
+.row.out{opacity:.55}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.step{display:flex;align-items:center;gap:4px}
+.step b{min-width:24px;text-align:center}
+.rnd{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:1.3rem;line-height:1}
+.rnd.add{background:var(--accent);border-color:var(--accent);color:#fff}
+.big{display:block;width:100%;padding:15px;border:0;border-radius:12px;background:var(--accent);color:#fff;font-weight:700;font-size:1.05rem}
+.big:disabled{opacity:.5}
+.plain{display:block;width:100%;padding:13px;border:0;background:none;color:var(--mut);margin-top:6px}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
+#bar .big{max-width:528px;margin:0 auto;display:flex;justify-content:space-between}
+label.f{display:block;margin:14px 0 5px;font-weight:600}
+input[type=text],select,textarea{width:100%;padding:13px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:16px}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:13px;border:1px solid var(--line);border-radius:10px;background:var(--card);margin-top:8px}
+.opt input{width:20px;height:20px;margin-top:2px;flex:none}
+.note{padding:13px 15px;border-radius:10px;background:var(--soft);margin:12px 0}
+.tot{display:flex;justify-content:space-between;padding:4px 0}
+.tot.g{font-weight:700;font-size:1.15rem;border-top:1px solid var(--line);margin-top:6px;padding-top:9px}
+.err{color:#b91c1c;font-weight:600;min-height:1.4em;margin:10px 0}
+@media (prefers-color-scheme:dark){.err{color:#fca5a5}}
+.num{font-size:3rem;font-weight:800;line-height:1.1}
+.prog{display:flex;gap:6px;margin:18px 0}
+.prog div{flex:1;border-top:5px solid var(--line);padding-top:6px;font-size:.85rem;color:var(--mut)}
+.prog div.on{border-color:var(--ok);color:var(--ink);font-weight:600}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1 id="title">The bar</h1><p id="sub">Loading the menu…</p></header>
+<main>
+  <section id="s-menu"></section>
+
+  <section id="s-check" hidden>
+    <h2>Your order</h2>
+    <div id="lines"></div>
+    <div id="totals" style="margin-top:12px"></div>
+    <label class="f" for="name">Your name</label>
+    <input type="text" id="name" autocomplete="given-name" maxlength="60" placeholder="We'll call this out"/>
+    <div id="where-box">
+      <label class="f" for="where">Where should it go?</label>
+      <select id="where"></select>
+    </div>
+    <label class="f">How will you pay?</label>
+    <label class="opt"><input type="radio" name="pay" value="deliver" checked/> <span>Pay when I get it</span></label>
+    <label class="opt"><input type="radio" name="pay" value="account"/> <span>Charge my member account</span></label>
+    <div id="acct-box" hidden><label class="f" for="acct">Member account name or number</label><input type="text" id="acct" maxlength="60"/></div>
+    <label class="f" for="note">Anything we should know? (optional)</label>
+    <input type="text" id="note" maxlength="200" placeholder="Allergies, no ice…"/>
+    <label class="opt" id="age-box" style="margin-top:16px" hidden><input type="checkbox" id="age"/>
+      <span><b>I am 21 or older.</b> Have your ID ready. Staff will check it before handing over alcohol.</span></label>
+    <p class="err" id="err" role="alert"></p>
+    <button class="big" id="send">Send order</button>
+    <button class="plain" id="back">Back to the menu</button>
+  </section>
+
+  <section id="s-ticket" hidden></section>
+</main>
+<div id="bar" hidden><button class="big" id="review"><span id="b-n"></span><span id="b-t"></span></button></div>
+
+<script>
+'use strict';
+const qs = new URLSearchParams(location.search), $ = id => document.getElementById(id);
+const KEY = 'mal_bar_ticket';
+const money = c => '$' + ((Number(c) || 0) / 100).toFixed(2);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = { get: () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } },
+  set: v => { try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch (e) {} } };
+let D = null, cart = {}, view = 'menu', live = store.get(), timer = null, sending = false;
+
+function show(v) {
+  view = v;
+  for (const s of ['menu', 'check', 'ticket']) $('s-' + s).hidden = s !== v;
+  drawBar(); window.scrollTo(0, 0);
+}
+function chosen() { return D.menu.filter(m => cart[m.id]).map(m => ({ m, qty: cart[m.id] })); }
+function sums() {
+  let sub = 0, tx = 0;
+  chosen().forEach(({m, qty}) => { sub += m.price * qty; if (m.taxable !== false) tx += m.price * qty; });
+  const tax = Math.round(tx * (Number(D.pool.tax_rate) || 0) / 100);
+  return { sub, tax, total: sub + tax };
+}
+function drawBar() {
+  const n = D ? chosen().reduce((a, x) => a + x.qty, 0) : 0;
+  $('bar').hidden = !(view === 'menu' && n && D.pool.bar_open);
+  if (n) { $('b-n').textContent = `Review order (${n})`; $('b-t').textContent = money(sums().total); }
+}
+function stepper(m) {
+  if (m.soldOut) return '<small>Sold out</small>';
+  if (!D.pool.bar_open) return '';
+  const n = cart[m.id] || 0;
+  return `<div class="step">${n ? `<button class="rnd" data-id="${m.id}" data-d="-1" aria-label="One less ${esc(m.name)}">−</button><b>${n}</b>` : ''}
+    <button class="rnd add" data-id="${m.id}" data-d="1" aria-label="Add ${esc(m.name)}">+</button></div>`;
+}
+function drawMenu() {
+  const open = D.pool.bar_open && D.pool.status !== 'closed';
+  D.pool.bar_open = open;
+  $('title').textContent = D.pool.name + ' bar';
+  $('sub').textContent = open ? 'Order here and we\'ll tell you when it\'s ready.' : 'The bar is closed right now.';
+  const cats = [...new Set(D.menu.map(m => m.category || 'Drinks'))];
+  $('s-menu').innerHTML =
+    (live ? '<button class="note" id="see" style="width:100%;border:0;text-align:left"><b>You have an order in progress.</b> Tap to see it.</button>' : '') +
+    (open ? '' : '<p class="note">You can look at the menu, but ordering is off until the bar opens. This page updates by itself.</p>') +
+    (D.menu.length ? cats.map(c => `<h2>${esc(c)}</h2>` + D.menu.filter(m => (m.category || 'Drinks') === c).map(m => `
+      <div class="row ${m.soldOut ? 'out' : ''}"><span class="em">${esc(m.emoji || '🍹')}</span>
+        <div class="nm"><b>${esc(m.name)}</b><small>${money(m.price)}${m.desc ? ' · ' + esc(m.desc) : ''}${m.alcohol ? ' · 21+' : ''}</small></div>
+        ${stepper(m)}</div>`).join('')).join('') : '<p class="note">The bar menu isn\'t ready yet.</p>');
+  if ($('see')) $('see').onclick = () => follow(true);
+  drawBar();
+}
+function drawCheck() {
+  if (!chosen().length) return show('menu');
+  $('lines').innerHTML = chosen().map(({m, qty}) => `<div class="row"><div class="nm"><b>${esc(m.name)}</b><small>${money(m.price * qty)}</small></div>${stepper(m)}</div>`).join('');
+  const t = sums();
+  $('totals').innerHTML = `<div class="tot"><span>Subtotal</span><span>${money(t.sub)}</span></div><div class="tot"><span>Tax</span><span>${money(t.tax)}</span></div><div class="tot g"><span>Total</span><span>${money(t.total)}</span></div>`;
+  $('age-box').hidden = !chosen().some(x => x.m.alcohol);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-d]');
+  if (!b) return;
+  const id = b.dataset.id;
+  cart[id] = Math.max(0, Math.min(20, (cart[id] || 0) + Number(b.dataset.d)));
+  if (!cart[id]) delete cart[id];
+  drawMenu(); if (view === 'check') drawCheck();
+});
+document.querySelectorAll('[name=pay]').forEach(r => r.onchange = () => { $('acct-box').hidden = !document.querySelector('[name=pay][value=account]').checked; });
+$('review').onclick = () => { $('err').textContent = ''; drawCheck(); show('check'); };
+$('back').onclick = () => show('menu');
+
+$('send').onclick = async () => {
+  if (sending) return;
+  const err = m => { $('err').textContent = m; };
+  const alcohol = chosen().some(x => x.m.alcohol), seat = $('where').value;
+  if (!$('name').value.trim()) return err('Add your name so we can call it out.');
+  if (alcohol && !$('age').checked) return err('Confirm you are 21 or older to order alcohol.');
+  err(''); sending = true; $('send').disabled = true; $('send').textContent = 'Sending…';
+  try {
+    const r = await (await fetch('/api/guest/order', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
+      poolId: D.pool.id, pickup: !seat, seatId: seat || null, is21: alcohol && $('age').checked,
+      items: chosen().map(x => ({ menuId: x.m.id, qty: x.qty })),
+      payment: document.querySelector('[name=pay]:checked').value, account: $('acct').value,
+      guestName: $('name').value, note: $('note').value }) })).json();
+    if (!r.ok) { err(r.error || "That order didn't go through."); if (r.soldOut) { await load(); drawCheck(); } }
+    else { cart = {}; $('age').checked = false; $('note').value = ''; live = { id: r.order.id, token: r.token }; store.set(live); drawTicket(r.order); show('ticket'); follow(false); }
+  } catch (e) { err("Couldn't reach the bar. Check with staff before sending again, in case it went through."); }
+  sending = false; $('send').disabled = false; $('send').textContent = 'Send order';
+};
+
+function drawTicket(o) {
+  const steps = [['new', 'Sent'], ['preparing', 'Being made'], ['ready', 'Ready'], ['served', 'Done']];
+  const at = steps.findIndex(s => s[0] === o.kitchen), where = o.pickup ? 'the bar' : 'chair ' + esc(o.seatLabel);
+  const head = o.status === 'void' ? 'This order was cancelled' : ['We have your order', 'We\'re making it', o.pickup ? 'Ready. Come to the bar' : 'On its way to you', 'Enjoy!'][at];
+  $('s-ticket').innerHTML = `<h2 style="font-size:1.5rem">${head}</h2>
+    <p>Order for ${esc(o.guestName)}, ${o.pickup ? 'pick up at' : 'going to'} ${where}</p><div class="num">#${o.num}</div>
+    ${o.status === 'void' ? '<p class="note">Ask at the bar if you didn\'t expect this.</p>' : `<div class="prog">${steps.map((s, i) => `<div class="${i <= at ? 'on' : ''}">${s[1]}</div>`).join('')}</div>`}
+    ${o.alcohol && at < 3 && o.status !== 'void' ? '<p class="note">Have your ID ready.</p>' : ''}
+    ${o.items.map(i => `<div class="tot"><span>${i.qty} × ${esc(i.name)}</span><span>${money(i.total)}</span></div>`).join('')}
+    <div class="tot"><span>Tax</span><span>${money(o.tax)}</span></div><div class="tot g"><span>Total</span><span>${money(o.total)}</span></div>
+    <p style="margin:10px 0 18px;color:var(--mut)">${o.status === 'paid' ? 'Paid. Thank you!' : o.status === 'void' ? '' : o.payment === 'account' ? 'Going on your member account.' : 'Pay when you get it.'}</p>
+    <button class="big" id="more">Order something else</button>`;
+  $('more').onclick = () => { drawMenu(); show('menu'); load(); };
+}
+async function follow(open) {
+  clearTimeout(timer);
+  if (!live) return;
+  try {
+    const res = await fetch(`/api/guest/ticket?id=${live.id}&token=${encodeURIComponent(live.token)}`);
+    if (res.status === 404) { live = null; store.set(null); if (view === 'ticket') show('menu'); if (D) drawMenu(); return; }
+    const r = await res.json();
+    if (r.ok) {
+      drawTicket(r.order);
+      if (open) show('ticket');
+      if (r.order.status === 'void' || r.order.kitchen === 'served') { live = null; store.set(null); return; }
+    }
+  } catch (e) { /* patchy signal: try again below */ }
+  timer = setTimeout(() => follow(false), 6000);
+}
+async function load() {
+  let r;
+  try {
+    r = await (await fetch('/api/guest/menu?station=bar' + (qs.get('pool') ? '&pool=' + encodeURIComponent(qs.get('pool')) : ''))).json();
+  } catch (e) { if (!D) $('sub').textContent = "Couldn't reach the bar. Check your connection and reload."; return; }
+  if (!r.ok) { $('sub').textContent = 'Scan the QR code at the bar to open its menu.'; return; }
+  const first = !D; D = r;
+  for (const id of Object.keys(cart)) { const m = D.menu.find(x => String(x.id) === id); if (!m || m.soldOut) delete cart[id]; }
+  if (first) {
+    $('where').innerHTML = '<option value="">I\'ll pick it up at the bar</option>' + D.seats.map(s => `<option value="${s.id}">Bring it to chair ${esc(s.label)}</option>`).join('');
+    $('where-box').hidden = !D.seats.length;
+    const s = D.seats.find(x => String(x.id) === qs.get('seat')); if (s) $('where').value = s.id;
+  }
+  drawMenu();
+}
+load().then(() => follow(true));
+setInterval(() => { if (view === 'menu' && !document.hidden) load(); }, 20000);
+</script>
+</body>
+</html>

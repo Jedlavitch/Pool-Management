@@ -94,6 +94,14 @@
          ring up orders. Phone-first, installable, works offline.</p>
       <span class="go">Open staff app</span>
     </a>
+
+    <a class="card" id="card-bar" href="bar.html">
+      <div class="icon">🍸</div>
+      <h2>Order from the bar</h2>
+      <p>For guests. See what's available, order from your phone, and get told when
+         it's ready. No app and no account.</p>
+      <span class="go">See the bar menu</span>
+    </a>
   </div>
 
   <script src="app-url.js"></script>
@@ -105,6 +113,7 @@
       if (!base) return;
       document.getElementById('card-mgmt').href = base + '/maralavitchmanagement';
       document.getElementById('card-staff').href = base + '/maralavitchstaff';
+      document.getElementById('card-bar').href = base + '/bar';
     })();
   </script>
 

@@ -187,6 +187,7 @@
   <button onclick="showPage('employees',this)">Employees</button>
   <button onclick="showPage('board',this)">Board</button>
   <button onclick="showPage('menu',this)">🍔 Menu</button>
+  <button onclick="location.href='bar-stock.html'">🍸 Bar</button>
   <button onclick="showPage('layout',this)">🪑 Layout</button>
   <button onclick="showPage('sales',this)">💰 Sales</button>
   <button onclick="showPage('kitchen',this)">🍳 Kitchen</button>
@@ -309,7 +310,7 @@
         <select id="sched-role">
           <option>Pool Owner</option><option>Owner</option><option>Manager</option>
           <option>Head Guard</option><option>Lifeguard</option>
-          <option>Staffer</option><option>Cashier</option><option>Maintenance</option>
+          <option>Staffer</option><option>Cashier</option><option>Bartender</option><option>Maintenance</option>
         </select>
       </div>
       <div class="form-group">
@@ -419,7 +420,6 @@
 
 <!-- EMPLOYEES -->
 <div class="page" id="page-employees">
-  <div id="storage-warn"></div>
   <div class="card">
     <h2>Add Employee</h2>
     <div class="form-row">
@@ -432,7 +432,7 @@
         <select id="emp-role">
           <option>Pool Owner</option><option>Owner</option><option>Manager</option>
           <option>Head Guard</option><option>Lifeguard</option>
-          <option>Staffer</option><option>Cashier</option><option>Maintenance</option>
+          <option>Staffer</option><option>Cashier</option><option>Bartender</option><option>Maintenance</option>
         </select>
       </div>
       <div class="form-group">
@@ -623,6 +623,28 @@
   <div class="card">
     <h2>All Pools</h2>
     <div id="pools-list"></div>
+  </div>
+
+  <div class="card">
+    <h2>Backups
+      <button class="btn btn-sm btn-primary" style="float:right" onclick="backupNow()">Back up now</button>
+      <button class="btn btn-sm" style="float:right;margin-right:8px" onclick="document.getElementById('restore-file').click()">Load a backup file…</button>
+      <input type="file" id="restore-file" accept=".json,application/json" style="display:none" onchange="restoreFrom(this)"/>
+    </h2>
+    <p style="font-size:.85rem;color:var(--muted);margin-bottom:10px">
+      A snapshot is taken every hour, and only when something has changed. Every one from
+      the last two days is kept, then one a day for a month.
+      <b>They sit on the same disk as the live data</b>, so they undo a bad edit or a
+      deletion — they do not survive losing the disk. Download one now and then and keep
+      it somewhere else.
+    </p>
+    <div id="backup-warn"></div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Taken</th><th>Size</th><th></th></tr></thead>
+        <tbody id="backup-table"></tbody>
+      </table>
+    </div>
   </div>
 </div>
 
@@ -1036,7 +1058,7 @@ function showPage(name, btn) {
   if (name==='employees') renderEmployees();
   if (name==='reports') renderReports();
   if (name==='board') renderBoard();
-  if (name==='pools') renderPools();
+  if (name==='pools') { renderPools(); renderBackups(); }
   if (name==='menu') renderMenu();
   if (name==='layout') renderLayout();
   if (name==='sales') renderSales();
@@ -1155,13 +1177,14 @@ async function addEmployee() {
   const name = document.getElementById('emp-name').value.trim();
   if (!name) return alert('Enter a name.');
   const pw = document.getElementById('emp-password').value;
-  await api.post('/api/employee', {
+  const res = await api.post('/api/employee', {
     name,
     role: document.getElementById('emp-role').value,
     phone: document.getElementById('emp-phone').value,
     poolIds: activePoolId ? [Number(activePoolId)] : [],
     ...(pw ? { password: pw } : {})
   });
+  if (res.ok === false) return alert(res.error || 'Could not add that person.');
   document.getElementById('emp-name').value = '';
   document.getElementById('emp-phone').value = '';
   document.getElementById('emp-password').value = '';
@@ -1170,40 +1193,12 @@ async function addEmployee() {
 }
 async function deleteEmployee(id) {
   if (!confirm('Remove this employee?')) return;
-  await api.post('/api/employee/delete', { id });
+  const res = await api.post('/api/employee/delete', { id });
+  if (res.ok === false) return alert(res.error || 'Could not remove that person.');
   await refresh();
   renderEmployees();
 }
-/* Employees vanishing after a deploy isn't a bug in this page — it's the host
-   throwing the container's disk away. Say so here, where somebody is staring at
-   an empty roster wondering what they did wrong. */
-async function renderStorageWarning() {
-  const el = document.getElementById('storage-warn');
-  if (!el) return;
-  let r = {};
-  try { r = await (await fetch('/api/roster')).json(); } catch (e) { return; }
-  if (!r.storage_ephemeral) { el.innerHTML = ''; return; }
-  el.innerHTML = `
-    <div class="card" style="border-left:5px solid var(--red);background:#fff5f5">
-      <h2 style="color:var(--red);border-bottom-color:#fecaca">⚠️ Staff you add here will be erased</h2>
-      <p style="font-size:.88rem;line-height:1.6;margin-bottom:10px">
-        This site has no storage volume attached, so the club lives inside the container it runs in.
-        <strong>Every deploy wipes it</strong> — employees, menu, deck layout and sales all reset to empty.
-        That's why the roster keeps emptying itself.
-      </p>
-      <p style="font-size:.88rem;line-height:1.6;margin-bottom:6px"><strong>To fix it permanently:</strong></p>
-      <ol style="font-size:.86rem;line-height:1.7;margin:0 0 10px 20px">
-        <li>Open your hosting dashboard (Railway) → this service → <strong>Volumes</strong></li>
-        <li>Add a volume and mount it at <code>/data</code></li>
-        <li>That's it — the app finds it on its own and moves in on the next start</li>
-      </ol>
-      <p class="range-hint">One more deploy happens when you add the volume, so add it <em>before</em>
-        entering staff you don't want to type twice.</p>
-    </div>`;
-}
-
 function renderEmployees() {
-  renderStorageWarning();
   const tb = document.getElementById('emp-table');
   const emps = poolEmployees();
   tb.innerHTML = emps.length ? emps.map(e => {
@@ -1358,6 +1353,7 @@ const ROLE_COLORS = {
   'Lifeguard':  {bg:'#dcfce7', fg:'#166534', border:'#4ade80'},
   'Staffer':    {bg:'#f1f5f9', fg:'#334155', border:'#94a3b8'},
   'Cashier':    {bg:'#fef3c7', fg:'#92400e', border:'#fbbf24'},
+  'Bartender':  {bg:'#fae8ff', fg:'#86198f', border:'#e879f9'},
   'Maintenance':{bg:'#f3f4f6', fg:'#374151', border:'#9ca3af'},
 };
 function rc(role) { return ROLE_COLORS[role] || {bg:'#dbeafe', fg:'#1e40af', border:'#60a5fa'}; }
@@ -2374,6 +2370,71 @@ async function voidKitchenOrder(id, num) {
   renderKitchen();
 }
 
+// ── Backups ────────────────────────────────────────────────────────────────
+async function renderBackups() {
+  const tbody = document.getElementById('backup-table');
+  if (!tbody) return;
+  let d;
+  try { d = await (await fetch('/api/backups')).json(); }
+  catch (e) { tbody.innerHTML = '<tr><td colspan="3" class="empty">Could not read backups.</td></tr>'; return; }
+  if (!d.ok) { tbody.innerHTML = `<tr><td colspan="3" class="empty">${escK(d.error || 'Unavailable')}</td></tr>`; return; }
+
+  document.getElementById('backup-warn').innerHTML = d.ephemeral
+    ? `<div style="background:#fee2e2;color:#991b1b;border-radius:8px;padding:11px 13px;
+         font-size:.84rem;font-weight:700;margin-bottom:12px">
+         ⚠️ These backups are on the same temporary disk as the data, so a deploy erases
+         them too. Attach a volume first — then they mean something.</div>` : '';
+
+  const kb = n => (n / 1024).toFixed(1) + ' KB';
+  tbody.innerHTML = (d.backups || []).length ? d.backups.map(b => `
+    <tr>
+      <td>${escK(b.taken)}</td>
+      <td>${kb(b.size)}</td>
+      <td><a class="btn btn-sm btn-primary" style="text-decoration:none"
+             href="/api/backup/download?name=${encodeURIComponent(b.name)}">Download</a></td>
+    </tr>`).join('')
+    : '<tr><td colspan="3" class="empty">No snapshots yet — the first is taken within the hour.</td></tr>';
+}
+
+async function backupNow() {
+  const res = await api.post('/api/backup', {});
+  if (!res.ok) return alert(res.error || 'Could not take a backup.');
+  await renderBackups();
+  alert(res.name ? `Snapshot taken: ${res.name}` : 'Nothing has changed since the last snapshot.');
+}
+
+async function restoreFrom(input) {
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  let club;
+  try { club = JSON.parse(await file.text()); }
+  catch (e) { return alert('That file is not a backup this app can read.'); }
+  const n = k => Array.isArray(club && club[k]) ? club[k].length : 0;
+  if (!confirm(`Replace everything on this site with "${file.name}"?\n\n`
+    + `It holds ${n('employees')} staff, ${n('menu')} menu items, ${n('shifts')} shifts and ${n('orders')} orders.\n\n`
+    + 'What is here now is backed up first. You may need to sign in again.')) return;
+  const res = await api.post('/api/restore', {data: club});
+  if (!res.ok) return alert(res.error || 'Could not load that backup.');
+  alert(`Loaded ${res.employees} staff and ${res.menu} menu items.`);
+  location.reload();
+}
+
+// ── Storage warning ────────────────────────────────────────────────────────
+function showStorageWarning(msg) {
+  if (document.getElementById('storage-warn')) return;
+  const bar = document.createElement('div');
+  bar.id = 'storage-warn';
+  bar.style.cssText = 'position:sticky;top:0;z-index:300;background:#7f1d1d;color:#fff;'
+    + 'padding:12px 16px;font-size:.86rem;line-height:1.5;font-weight:600;'
+    + 'box-shadow:0 2px 8px rgba(0,0,0,.3)';
+  bar.innerHTML = '<b>⚠️ Nothing here is being saved permanently.</b> '
+    + escK(msg)
+    + ' <span style="opacity:.85">To fix: in Railway, right-click this service → '
+    + '<b>Attach Volume</b> → mount path <code>/data</code>.</span>';
+  document.body.prepend(bar);
+}
+
 // ── Guest passes ───────────────────────────────────────────────────────────
 const passUrl = code => `${location.origin}/pass?c=${encodeURIComponent(code)}`;
 
@@ -2442,6 +2503,9 @@ async function openGate() {
   let needsPassword = false, adminAvailable = false;
   try {
     const d = await (await fetch('/api/roster')).json();
+    // A deploy that erases itself on every push is the worst kind of bug: every
+    // save looks like it worked. Say so where a manager will actually see it.
+    if (d.storage_warning) showStorageWarning(d.storage_warning);
     staff = (d.employees || []).filter(e => GATE_ROLES.includes(e.role));
     needsPassword = !!d.requires_password;
     adminAvailable = !!d.admin_available;
@@ -2474,7 +2538,8 @@ async function openGate() {
       })).json();
       if (r.ok) {
         sessionStorage.setItem('mal-mgmt-signed-in', who.value);
-        gate.classList.add('hidden');
+        // The page loaded signed out, so it has no data yet. Start it again.
+        location.reload();
       } else if (r.needs_claim) {
         // Nobody here has a password, so there's no manager who could set one.
         // The server prints a claim code to its log; whoever can read that

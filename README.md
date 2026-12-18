@@ -16,6 +16,9 @@ Then open **http://localhost:8765**.
 |---|---|---|
 | **Management** | `/` or `/maralavitchmanagement` | Managers — staffing, compliance, reporting |
 | **Mar-A-Lavitch Staff** | `/maralavitchstaff` | Lifeguards on their phones (installable PWA) |
+| **Bar** | `/bar-stock` | Managers, bartenders, cashiers: stock, drinks, what moved and why |
+| **Bar orders screen** | `/kds?station=bar` | The tablet behind the bar |
+| **Customer bar ordering** | `/bar` | Guests on their own phones, no sign-in |
 | **Scan-to-log QR** | `/print-qr` | A printable poster guards scan to clock in |
 
 Guards on the same Wi-Fi reach it at the address the management app displays — the server
@@ -41,6 +44,13 @@ resolves its own LAN IP and `.local` hostname so you don't have to look either o
 - Reservations and a waitlist that seat straight onto the map
 - A snack-bar POS: menu management, order tickets, payment, settle, and void
 
+**Bar**
+- Stock counted in ounces, cans or bottles, with a low-stock warning
+- Each drink lists what it uses, so every sale lowers the count by itself. Voiding an
+  order puts it back only if nobody had started making it
+- Guests order from `/bar`, pick up or have it brought over, and watch its progress.
+  Sold-out drinks can't be ordered, and alcohol needs a 21+ confirmation and an ID check
+
 ## How it's put together
 
 | File | Role |
@@ -64,7 +74,8 @@ The `Procfile` runs it as-is on Railway or anything Procfile-shaped.
 | Variable | Why |
 |---|---|
 | `PORT` | Defaults to `8765`. Railway sets this itself. |
-| `DATA_DIR` | Point at a persistent volume or `data.json`, `photos/`, and the signing key vanish on redeploy. |
+| `DATA_DIR` | Optional. An attached Railway volume is found automatically; set this only to use a different folder. |
+| `TZ` | Optional. A public deploy runs on US Eastern time unless this says otherwise. |
 | `SECRET_KEY` | Signs session cookies. Generated automatically if unset, but then it lives on the volume — set it explicitly to keep sessions alive across volume changes. |
 | `ADMIN_PASSWORD` | The way into a fresh deploy, before any employee has a password. Sign in as **Administrator**. |
 
@@ -76,7 +87,7 @@ refusing blank passwords and marks the session cookie `Secure`.
 1. **railway.app** → New Project → Deploy from GitHub repo → pick this one. It detects Python
    from `requirements.txt` and runs the `Procfile`.
 2. Add a **Volume**, mount path `/data`.
-3. Under **Variables**, set `DATA_DIR=/data`, an `ADMIN_PASSWORD`, and a `SECRET_KEY` from:
+3. Under **Variables**, set an `ADMIN_PASSWORD`, and a `SECRET_KEY` from:
    ```sh
    python3 -c "import secrets; print(secrets.token_urlsafe(32))"
    ```
@@ -85,8 +96,11 @@ refusing blank passwords and marks the session cookie `Secure`.
    pool and staff and give each person a password.
 
 A fresh deploy starts empty — `data.json` is gitignored and never leaves your own server, so
-nothing is carried up with the code. To bring the club's real data across, upload your local
-`data.json` into the volume; otherwise set it up fresh from the dashboard.
+nothing is carried up with the code. To bring the club's real data across, open **Pools →
+Backups → Load a backup file…** and choose your local `data.json`.
+
+Before pushing, run `python3 tests/test_server.py`. It starts a throwaway copy and checks
+sign-in, privacy, saving, stock and ordering.
 
 Once real managers have passwords, remove `ADMIN_PASSWORD` to close the bootstrap door.
 
@@ -95,3 +109,15 @@ Once real managers have passwords, remove `ADMIN_PASSWORD` to close the bootstra
 [`pour-decisions/`](pour-decisions/) — a separate side project: a voice-driven cocktail
 coach that watches the glass through the camera and counts your pour. It has
 [its own README](pour-decisions/README.md).
+
+### Backups
+
+A snapshot of `data.json` is written to `$DATA_DIR/backups/` every hour, and only when
+something has changed. Every snapshot from the last two days is kept, then one a day for
+a month. Managers can take one on demand and download any of them from the Pools page.
+
+They live on the same volume as the live data, which is the limit of what they protect:
+a bad edit or a deletion, not the loss of the disk. Download one off the box periodically.
+
+To restore, use **Pools → Backups → Load a backup file…** with a downloaded snapshot. What
+was there is snapshotted first, so a wrong file can be undone.

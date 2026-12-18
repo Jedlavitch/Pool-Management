@@ -18,3 +18,8 @@ __pycache__/
 
 # Session signing key — generated per install, never commit
 .secret
+
+# Database snapshots and Wallet keys: staff records and secrets, never commit
+backups/
+wallet/
+*.json.tmp

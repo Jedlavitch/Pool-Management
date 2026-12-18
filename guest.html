@@ -266,7 +266,7 @@ async function boot() {
   if (!POOL) return fail('This link is missing its pool code. Ask a staff member for the right QR code.');
   let r;
   try {
-    r = await (await fetch('/api/guest/menu?pool=' + encodeURIComponent(POOL))).json();
+    r = await (await fetch('/api/guest/menu?station=kitchen&pool=' + encodeURIComponent(POOL))).json();
   } catch (e) { return fail("Couldn't reach the pool. Check your phone's connection and try again."); }
   if (!r.ok) return fail(r.error || 'That pool code isn\'t recognised.');
   DATA = r;
@@ -340,17 +340,19 @@ function renderItems() {
   const list = DATA.menu.filter(m => cat === 'All' || (m.category || 'General') === cat);
   const n = {};
   cart.forEach(li => n[li.menuId] = (n[li.menuId] || 0) + li.qty);
-  $('items').innerHTML = list.length ? list.map(m => `
-    <button class="item" onclick="add(${m.id})">
+  $('items').innerHTML = (DATA.has_bar ? `<a class="item" style="text-decoration:none" href="/bar?pool=${POOL}">
+      <span class="em">🍸</span><span class="body"><span class="nm">Looking for the bar?</span>
+      <span class="ds">Order drinks from the bar menu</span></span><span class="pr">›</span></a>` : '') + (list.length ? list.map(m => `
+    <button class="item" onclick="add(${m.id})" ${m.soldOut ? 'disabled style="opacity:.5"' : ''}>
       <span class="em">${m.emoji || '🥤'}</span>
       <span class="body">
         <span class="nm">${esc(m.name)}</span>
         ${m.desc ? `<span class="ds">${esc(m.desc)}</span>` : ''}
       </span>
-      <span class="pr">${money(m.price)}</span>
+      <span class="pr">${m.soldOut ? 'Sold out' : money(m.price)}</span>
       ${n[m.id] ? `<span class="badge">${n[m.id]}</span>` : ''}
     </button>`).join('')
-    : '<p class="empty">Nothing on the menu in this section yet.</p>';
+    : '<p class="empty">Nothing on the menu in this section yet.</p>');
 }
 
 function add(id) {
