@@ -1115,6 +1115,29 @@ header::after{top:0;bottom:auto;height:3px}
 </div>
 
 <!-- ── CHEMICALS ──────────────────────────────────────────────────────── -->
+<div class="screen" id="screen-service-check">
+  <p class="greeting" style="margin-bottom:3px">Service check</p>
+  <p class="sub-greeting" id="service-location"></p>
+  <div class="card" style="margin-top:12px">
+    <label style="display:flex;gap:10px;align-items:flex-start;font-weight:600;line-height:1.4">
+      <input type="checkbox" id="service-confirm" style="width:22px;height:22px;flex:none;margin-top:1px"/>
+      <span>I completed the service check at this location.</span>
+    </label>
+    <div style="margin-top:16px">
+      <label for="service-notes" style="display:block;font-weight:600;margin-bottom:6px">Notes (optional)</label>
+      <textarea id="service-notes" rows="3" maxlength="1000" placeholder="What did you clean, check, restock, or repair?"
+        style="width:100%;border:1px solid var(--border);border-radius:10px;padding:11px;font:inherit;resize:vertical"></textarea>
+    </div>
+    <label style="display:flex;gap:10px;align-items:center;margin-top:14px">
+      <input type="checkbox" id="service-needs-attention" style="width:20px;height:20px;flex:none"/>
+      <span>Flag an issue for the manager</span>
+    </label>
+  </div>
+  <button class="chem-submit" id="service-submit" onclick="submitServiceCheck()">Record service check</button>
+  <p id="service-status" role="status" style="margin-top:12px;text-align:center"></p>
+  <button class="logout-link" onclick="showTab('home')">← Back to home</button>
+</div>
+
 <div class="screen" id="screen-chemicals">
   <p class="greeting" style="margin-bottom:3px">Chemical Reading</p>
   <p class="sub-greeting" id="chem-sub"></p>
@@ -1258,7 +1281,7 @@ const CI_TOTAL = 3, CO_TOTAL = 3;
 // away so it isn't bookmarked or shared. It waits through sign-in if need be.
 let pendingTag = (location.hash.match(/^#tag=([\w-]+)$/) || [])[1] || null;
 if (pendingTag) history.replaceState(null, '', location.pathname + location.search);
-let tagPass = null;   // { key, name, poolId, until }: one tap, one water test
+let tagPass = null;   // { key, name, poolId, kind, until }: one NFC action
 
 // ── Pool scoping helpers ────────────────────────────────────────────────────
 function inPool(item) { return Number(item.poolId) === Number(activePoolId); }
@@ -1393,6 +1416,7 @@ const SCREEN_TITLES = {
   name:'Sign in', password:'Sign in', pool:'Choose pool',
   deck:'Chairs', order:'Orders', cart:'Checkout', receipt:'Payment complete',
   menued:'Edit menu', layout:'Edit deck layout', scan:'Scan a pass', inventory:'Camera inventory',
+  'service-check':'Service check',
 };
 function setHeader(id) {
   const el = document.getElementById('hdr-title');
@@ -2257,7 +2281,7 @@ async function tapTag(token, pools) {
   try { r = await post('/api/tag/tap', { token }); }
   catch (e) { alert("Couldn't reach the server. Tap the tag again."); return false; }
   if (!r.ok) { alert(r.error || 'That tag did not work. Tap it again.'); return false; }
-  tagPass = { key: r.tagPass, name: r.name, poolId: Number(r.poolId), until: Date.now() + r.seconds * 1000 };
+  tagPass = { key: r.tagPass, name: r.name, poolId: Number(r.poolId), kind: r.kind || 'water', until: Date.now() + r.seconds * 1000 };
   const pool = pools.find(p => Number(p.id) === tagPass.poolId);
   squareAppIdCache = (pool && pool.square_app_id) || '';
   setPool(tagPass.poolId, pool ? pool.name : '');
@@ -2265,6 +2289,15 @@ async function tapTag(token, pools) {
 }
 async function openAfterTap() {
   await loadHome();
+  if (tagPass && tagPass.kind === 'service') {
+    if (!isClockedIn) {
+      tagPass = null;
+      alert('Clock in, then tap the location tag again to record the service check.');
+      return;
+    }
+    openServiceCheck();
+    return;
+  }
   if (isClockedIn) showTab('chemicals');
   else alert('Tag scanned. Clock in, then open the water test within 15 minutes.');
 }
@@ -2281,7 +2314,7 @@ async function renderTagGate() {
     gate.style.display = form.style.display = 'none';   // until we know which to show
     try {
       const d = await get();
-      tags = (d.tags || []).filter(inPool);
+      tags = (d.tags || []).filter(t => inPool(t) && (t.kind || 'water') === 'water');
       manager = MGR_ROLES.includes((d.employees.find(e => String(e.id) === String(empId)) || {}).role);
     } catch (e) { /* the server checks again when the test is saved */ }
   }
@@ -2319,6 +2352,59 @@ async function listenForTag() {
   } catch (e) {
     btn.textContent = 'Scan the tag';
     alert('Could not start scanning. Turn on NFC in your phone settings and allow it for this site.');
+  }
+}
+
+// ══ NFC service rounds ══════════════════════════════════════════════════════
+function openServiceCheck() {
+  if (!tagPass || tagPass.kind !== 'service' || tagPass.until <= Date.now()) {
+    alert('Tap the service tag again to open this check.');
+    return;
+  }
+  document.getElementById('service-location').textContent = tagPass.name;
+  document.getElementById('service-confirm').checked = false;
+  document.getElementById('service-notes').value = '';
+  document.getElementById('service-needs-attention').checked = false;
+  document.getElementById('service-status').textContent = '';
+  const btn = document.getElementById('service-submit');
+  btn.disabled = false; btn.textContent = 'Record service check';
+  show('service-check');
+}
+
+async function submitServiceCheck() {
+  const pass = liveTagPass();
+  if (!pass || pass.kind !== 'service') {
+    tagPass = null;
+    alert('Tap the service tag again to record this stop.');
+    return;
+  }
+  if (!document.getElementById('service-confirm').checked) {
+    alert('Confirm that you completed the service check.');
+    return;
+  }
+  const btn = document.getElementById('service-submit');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const result = await post('/api/service/check', {
+      tagPass: pass.key, poolId: pass.poolId, confirmed: true,
+      notes: document.getElementById('service-notes').value,
+      needsAttention: document.getElementById('service-needs-attention').checked
+    });
+    if (!result.ok) {
+      alert(result.error || 'Could not save this service check. Tap the tag again and retry.');
+      if (/tap|clock in/i.test(result.error || '')) tagPass = null;
+      btn.disabled = false; btn.textContent = 'Record service check';
+      return;
+    }
+    tagPass = null;
+    document.getElementById('service-status').textContent = 'Service check recorded for ' + pass.name + '.';
+    document.getElementById('service-confirm').checked = false;
+    document.getElementById('service-notes').value = '';
+    document.getElementById('service-needs-attention').checked = false;
+    btn.disabled = true; btn.textContent = 'Recorded';
+  } catch (e) {
+    alert("Couldn't reach the server. Try the tag again.");
+    btn.disabled = false; btn.textContent = 'Record service check';
   }
 }
 
