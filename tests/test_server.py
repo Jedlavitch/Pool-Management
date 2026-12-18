@@ -68,7 +68,8 @@ try:
     s, r, _ = call('/api/guest/menu?station=bar'); ok('customer menu is bar only, no stock counts', {m['name'] for m in r['menu']} == {'Vodka Cola', 'Cola'} and 'recipe' not in json.dumps(r), r)
     ok('alcohol needs 21+', order([(mix, 1)])[0] == 403); ok('name required', order([(cola, 1)], guestName='')[0] == 400)
     ok('kitchen food cannot be bar pickup', order([(burger, 1)])[0] == 400)
-    s, r, _ = order([(mix, 2)], is21=True); first = r
+    s, r, _ = order([(mix, 2)], is21=True, payment='account', account='Berg'); first = r
+    ok('online orders never record payment', r['order'].get('payment', '') == '' and r['order']['status'] == 'open', r)
     ok('order placed at menu price', s == 200 and r['order']['total'] == 1900, r); ok('sale lowers stock', stock() == {'Vodka': 6, 'Cola': 1}, stock())
     s, r, _ = order([(mix, 1), (cola, 1)], is21=True); ok('combined shortage refused', s == 409 and r['soldOut'] and stock()['Cola'] == 1, r)
     s, r, _ = order([(cola, 1)]); second = r['order']['id']; _, r, _ = call('/api/guest/menu?station=bar'); ok('shows sold out', all(m['soldOut'] for m in r['menu']), r)

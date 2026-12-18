@@ -2416,10 +2416,6 @@ class Handler(BaseHTTPRequestHandler):
                     f"Sorry, we don't have enough left for: {', '.join(dict.fromkeys(gone))}."}, 409); return
 
             tax = int(round(taxable_base * float(pool.get('tax_rate') or 0) / 100.0))
-            method = body.get('payment') if body.get('payment') in ('deliver', 'account') else 'deliver'
-            account = (body.get('account') or '').strip()[:60]
-            if method == 'account' and not account:
-                self.send_json({'ok': False, 'error': 'Enter your member account to charge it there.'}, 400); return
 
             order = {
                 'id': ts(),
@@ -2430,9 +2426,9 @@ class Handler(BaseHTTPRequestHandler):
                 'items': lines,
                 'subtotal': subtotal, 'taxRate': float(pool.get('tax_rate') or 0),
                 'tax': tax, 'tip': 0, 'total': subtotal + tax,
-                # Unpaid until the runner settles it — a phone can't take money.
-                'payment': 'account' if method == 'account' else '',
-                'account': account if method == 'account' else '',
+                # Online ordering never takes or records payment. Staff close
+                # the tab from the staff app, whatever the request says.
+                'payment': '', 'account': '',
                 'compReason': '', 'cashTendered': 0, 'changeDue': 0,
                 'settled': False,
                 'status': 'open',

@@ -70,10 +70,6 @@ h2{font-size:1.3rem;color:var(--purple);margin-top:26px}.row b{font-size:1.06rem
       <label class="f" for="where">Where should it go?</label>
       <select id="where"></select>
     </div>
-    <label class="f">How will you pay?</label>
-    <label class="opt"><input type="radio" name="pay" value="deliver" checked/> <span>Pay when I get it</span></label>
-    <label class="opt"><input type="radio" name="pay" value="account"/> <span>Charge my member account</span></label>
-    <div id="acct-box" hidden><label class="f" for="acct">Member account name or number</label><input type="text" id="acct" maxlength="60"/></div>
     <label class="f" for="note">Anything we should know? (optional)</label>
     <input type="text" id="note" maxlength="200" placeholder="Allergies, no ice…"/>
     <label class="opt" id="age-box" style="margin-top:16px" hidden><input type="checkbox" id="age"/>
@@ -151,7 +147,6 @@ document.addEventListener('click', e => {
   if (!cart[id]) delete cart[id];
   drawMenu(); if (view === 'check') drawCheck();
 });
-document.querySelectorAll('[name=pay]').forEach(r => r.onchange = () => { $('acct-box').hidden = !document.querySelector('[name=pay][value=account]').checked; });
 $('review').onclick = () => { $('err').textContent = ''; drawCheck(); show('check'); };
 $('back').onclick = () => show('menu');
 
@@ -166,7 +161,6 @@ $('send').onclick = async () => {
     const r = await (await fetch('/api/guest/order', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
       poolId: D.pool.id, pickup: !seat, seatId: seat || null, is21: alcohol && $('age').checked,
       items: chosen().map(x => ({ menuId: x.m.id, qty: x.qty })),
-      payment: document.querySelector('[name=pay]:checked').value, account: $('acct').value,
       guestName: $('name').value, note: $('note').value }) })).json();
     if (!r.ok) { err(r.error || "That order didn't go through."); if (r.soldOut) { await load(); drawCheck(); } }
     else { cart = {}; $('age').checked = false; $('note').value = ''; live = { id: r.order.id, token: r.token }; store.set(live); drawTicket(r.order); show('ticket'); follow(false); }
@@ -184,8 +178,7 @@ function drawTicket(o) {
     ${o.alcohol && at < 3 && o.status !== 'void' ? '<p class="note">Have your ID ready.</p>' : ''}
     ${o.items.map(i => `<div class="tot"><span>${i.qty} × ${esc(i.name)}</span><span>${money(i.total)}</span></div>`).join('')}
     <div class="tot"><span>Tax</span><span>${money(o.tax)}</span></div><div class="tot g"><span>Total</span><span>${money(o.total)}</span></div>
-    <p style="margin:10px 0 18px;color:var(--mut)">${o.status === 'paid' ? 'Paid. Thank you!' : o.status === 'void' ? '' : o.payment === 'account' ? 'Going on your member account.' : 'Pay when you get it.'}</p>
-    <button class="big" id="more">Order something else</button>`;
+    <button class="big" id="more" style="margin-top:20px">Order something else</button>`;
   $('more').onclick = () => { drawMenu(); show('menu'); load(); };
 }
 async function follow(open) {

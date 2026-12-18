@@ -114,13 +114,6 @@ header{
 .fld input,.fld textarea{width:100%;padding:13px;border:1.5px solid var(--border);border-radius:var(--r-sm);
   font-size:.95rem;font-family:inherit;background:var(--card);color:var(--text);}
 .fld input:focus,.fld textarea:focus{outline:none;border-color:var(--blue);}
-.pay-opts{display:flex;flex-direction:column;gap:8px;margin-bottom:12px;}
-.pay-opt{display:flex;align-items:flex-start;gap:11px;padding:14px;border:1.5px solid var(--border);
-  border-radius:var(--r-sm);background:var(--card);cursor:pointer;font-family:inherit;text-align:left;color:var(--text);}
-.pay-opt.on{border-color:var(--blue);background:var(--blue-lt);}
-.pay-opt .e{font-size:1.35rem;line-height:1;}
-.pay-opt .t{font-size:.9rem;font-weight:800;}
-.pay-opt .d{font-size:.76rem;color:var(--muted);margin-top:3px;line-height:1.4;}
 .go-btn{width:100%;padding:17px;border:none;border-radius:var(--r);background:var(--green);color:#fff;
   font-size:1rem;font-weight:800;cursor:pointer;font-family:inherit;box-shadow:var(--shadow-md);}
 .go-btn:disabled{background:var(--border);color:var(--muted);cursor:not-allowed;box-shadow:none;}
@@ -149,7 +142,7 @@ header{
   font-size:.82rem;font-weight:700;margin-bottom:12px;line-height:1.45;}
 </style>
 <link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/>
-<style>header{background:var(--purple);box-shadow:none}.lbl,.fld label{text-transform:none;letter-spacing:0;font-size:1rem;color:var(--ink)}.item,.card{border:1px solid var(--edge)}.item .ds,.pay-opt .d{font-size:.9rem;display:block}.item .nm,.pay-opt .t{display:block;font-size:1rem}.bar button{box-shadow:none}.step .t{text-transform:none;letter-spacing:0;font-size:.82rem}</style>
+<style>header{background:var(--purple);box-shadow:none}.lbl,.fld label{text-transform:none;letter-spacing:0;font-size:1rem;color:var(--ink)}.item,.card{border:1px solid var(--edge)}.item .ds{font-size:.9rem;display:block}.item .nm{display:block;font-size:1rem}.bar button{box-shadow:none}.step .t{text-transform:none;letter-spacing:0;font-size:.82rem}</style>
 </head>
 <body>
 
@@ -193,17 +186,13 @@ header{
   <div id="lines"></div>
   <div class="card" id="totals"></div>
 
-  <p class="lbl">How would you like to pay?</p>
-  <div class="pay-opts" id="pay-opts"></div>
-  <div id="pay-extra"></div>
-
   <p class="lbl">Your details</p>
   <div class="fld">
     <label>Name</label>
     <input id="g-name" placeholder="So we can call it out" autocomplete="name"/>
   </div>
   <div class="fld">
-    <label>Phone or email — for your receipt (optional)</label>
+    <label>Phone or email — if you want a copy of your order (optional)</label>
     <input id="g-contact" placeholder="you@example.com or 555-0123" autocomplete="email"/>
   </div>
   <div class="fld">
@@ -236,7 +225,7 @@ const qs = new URLSearchParams(location.search);
 let POOL = Number(qs.get('pool'));
 const PASS = qs.get('c') || '';   // signed-in guest arriving from their pass
 let PASSHOLDER = null;
-let DATA = null, cart = [], cat = 'All', seat = null, pay = 'deliver';
+let DATA = null, cart = [], cat = 'All', seat = null;
 let ticket = null, poll = null;
 
 const money = c => '$' + ((Number(c) || 0) / 100).toFixed(2);
@@ -412,29 +401,7 @@ function renderCart() {
     <div class="tot"><span>Subtotal</span><span>${money(t.sub)}</span></div>
     <div class="tot"><span>Tax</span><span>${money(t.tax)}</span></div>
     <div class="tot grand"><span>Total</span><span>${money(t.total)}</span></div>`;
-  renderPay();
 }
-
-const PAY_OPTS = [
-  {k:'deliver', e:'', t:'Pay when it arrives', d:'Your server brings the drinks and takes cash or card at your chair.'},
-  {k:'account', e:'', t:'Charge my member account', d:'Added to your family account and settled at the end of the season.'},
-  {k:'card',    e:'', t:'Pay by card now',       d:'Card payments aren\'t switched on yet — pick one of the options above.'},
-];
-function renderPay() {
-  $('pay-opts').innerHTML = PAY_OPTS.map(o =>
-    `<button class="pay-opt ${pay === o.k ? 'on' : ''}" onclick="setPay('${o.k}')">
-       
-       <span><span class="t">${o.t}</span><span class="d">${o.d}</span></span>
-     </button>`).join('');
-  $('pay-extra').innerHTML = pay === 'account'
-    ? `<div class="fld"><label>Member account name or number</label>
-         <input id="g-account" placeholder="e.g. Berg family #204" autocomplete="off"/></div>`
-    : pay === 'card'
-    ? `<div class="warn">Card payment isn't available yet — the club still needs to connect a card processor. Please choose "Pay when it arrives" or your member account.</div>`
-    : '';
-  $('place-btn').disabled = pay === 'card';
-}
-function setPay(k) { pay = k; renderCart(); }
 
 async function placeOrder() {
   const btn = $('place-btn');
@@ -446,7 +413,6 @@ async function placeOrder() {
       body: JSON.stringify({
         poolId: POOL, seatId: seat.id, passCode: PASS || undefined,
         items: cart.map(li => ({menuId: li.menuId, qty: li.qty, note: li.note})),
-        payment: pay, account: $('g-account')?.value || '',
         guestName: $('g-name').value, contact: $('g-contact').value, note: $('g-note').value,
       }),
     })).json();
@@ -477,13 +443,6 @@ function renderTicket() {
       <div class="steps">
         ${STEPS.map((s, i) => `<div class="step ${i <= idx ? 'on' : ''}"><div class="dot"></div><div class="t">${s[1]}</div></div>`).join('')}
       </div>
-      <div class="sub" style="margin-top:10px">
-        ${o.status === 'paid'
-          ? 'Paid — thanks!'
-          : o.payment === 'account'
-            ? 'Charged to your member account.'
-            : 'Your server will take payment at your chair.'}
-      </div>
       <div class="rcpt">
         ${o.items.map(li => `<div><span>${li.qty}× ${esc(li.name)}</span><span>${money(li.total)}</span></div>`).join('')}
         <div style="color:var(--muted)"><span>Tax</span><span>${money(o.tax)}</span></div>
@@ -501,17 +460,13 @@ function renderTicket() {
 function receiptText(o) {
   const lines = o.items.map(li => `${li.qty} x ${li.name}  ${money(li.total)}`).join('\n');
   return [
-    `${DATA.pool.name} — receipt`,
+    `${DATA.pool.name} — your order`,
     `Order #${o.num} · chair ${o.seatLabel}`,
     o.created,
     '',
     lines,
     `Tax  ${money(o.tax)}`,
     `Total  ${money(o.total)}`,
-    '',
-    o.status === 'paid' ? 'Paid — thank you!'
-      : o.payment === 'account' ? 'Charged to your member account.'
-      : 'Payable to your server at the chair.',
   ].join('\n');
 }
 function smsHref(o) {
@@ -543,7 +498,7 @@ function startPolling(id, token) {
 
 function startOver() {
   clearInterval(poll);
-  ticket = null; cart = []; pay = 'deliver';
+  ticket = null; cart = [];
   updateBar(); renderItems();
   showScreen('menu');
 }
