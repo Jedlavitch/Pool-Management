@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Print NFC tag signs</title>
+<link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/>
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--page); color:var(--ink); padding:28px 16px 60px;
+    -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+
+  .tools { max-width:8.5in; margin:0 auto 28px; }
+  .tools h1 { font-size:1.6rem; font-weight:600; margin-bottom:8px; }
+  .tools p { color:var(--quiet); line-height:1.5; max-width:62ch; }
+  .tools fieldset { border:0; margin-top:18px; display:flex; flex-wrap:wrap; gap:8px 20px; }
+  .tools legend { font-weight:600; margin-bottom:8px; }
+  .tools label { display:flex; align-items:center; gap:8px; min-height:32px; cursor:pointer; }
+  .tools input { width:18px; height:18px; accent-color:var(--purple-deep); }
+  .tools button { margin-top:22px; min-height:44px; padding:8px 22px; border:0; border-radius:9px;
+    background:var(--purple); color:#fff; font-size:1rem; font-weight:600; cursor:pointer; }
+  .tools button:disabled { opacity:.5; cursor:default; }
+
+  .sheet { width:8.5in; height:11in; margin:0 auto 24px; background:#fff; overflow:hidden;
+    border:1px solid var(--edge); }
+
+  /* One design, drawn in hundredths of its own width (cqw), so the small card
+     is exactly the full-page sign at half size. */
+  .sign { container-type:size; width:100%; height:100%; }
+  .sign > div { height:100%; padding:7cqw 8cqw 0; display:flex; flex-direction:column; align-items:center; text-align:center; }
+  .sign .logo { width:52cqw; }
+  .sign .bar { width:38cqw; height:auto; margin-top:1.4cqw; }
+  .sign .place { width:100%; margin-top:5.5cqw; font-weight:700; line-height:1.05; font-size:10cqw;
+    color:var(--purple-deep); letter-spacing:-.02em; white-space:nowrap; }
+  .sign .place.wrap { white-space:normal; overflow-wrap:anywhere; text-wrap:balance; }
+  .sign .when { margin-top:1.4cqw; font-size:3.5cqw; font-weight:600; }
+  .sign .rings { width:44cqw; margin-top:3.5cqw; }
+  .sign ol { list-style:none; width:100%; margin-top:4cqw; display:grid; grid-template-columns:repeat(3,1fr); gap:3.5cqw; text-align:left; }
+  .sign li { font-size:2.7cqw; line-height:1.3; border-top:.5cqw solid var(--amber); padding-top:1.4cqw; }
+  .sign li:nth-child(2) { border-color:var(--orange); } .sign li:nth-child(3) { border-color:var(--red); }
+  .sign .help { margin-top:3cqw; font-size:2.25cqw; color:var(--quiet); }
+  .rings { display:block; height:auto; }
+
+  /* Four cards to a page, cut along the dashed lines */
+  .sheet.card { display:grid; grid-template:1fr 1fr / 1fr 1fr; }
+  .sheet.card .sign:nth-child(odd) { border-right:1px dashed #b9aeb5; }
+  .sheet.card .sign:nth-child(-n+2) { border-bottom:1px dashed #b9aeb5; }
+
+  /* Twelve round stickers to a page, each 2.4 inches across */
+  .sheet.sticker { display:grid; grid-template-columns:repeat(3,2.4in); grid-auto-rows:2.4in; gap:.15in .25in;
+    padding:.45in 0; justify-content:center; align-content:start; }
+  .sticker svg { width:2.4in; height:2.4in; }
+
+  .empty { max-width:8.5in; margin:0 auto; padding:28px; background:#fff; border:1px solid var(--edge); border-radius:10px; line-height:1.5; }
+  @media screen and (max-width:860px) { .sheet { zoom:var(--fit,.42); } }
+  @page { size:8.5in 11in; margin:0; }
+  @media print {
+    body { background:#fff; padding:0; }
+    .tools { display:none; }
+    .sheet { margin:0; border:0; zoom:1; break-after:page; break-inside:avoid; }
+    .sheet:last-child { break-after:auto; }
+  }
+</style>
+</head>
+<body>
+<div class="tools">
+  <h1>Print NFC tag signs</h1>
+  <p>Stick the chip on the back of the paper, behind the center of the rings. Most chips stop working
+     directly on metal, so use a chip made for metal there. The private link is not printed on the sign.</p>
+  <fieldset id="sizes"><legend>Size</legend>
+    <label><input type="radio" name="size" value="full" checked/> Full page</label>
+    <label><input type="radio" name="size" value="card"/> Small card, 4 per page</label>
+    <label><input type="radio" name="size" value="sticker"/> Round sticker, 12 per page</label>
+  </fieldset>
+  <fieldset id="picks" hidden><legend>Tags</legend></fieldset>
+  <button id="go" onclick="print()" disabled>Print or save as PDF</button>
+</div>
+<main id="out"><p class="empty">Loading tags…</p></main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PHONE = `<g fill="none" stroke="#6f2b60" stroke-width="4" stroke-linecap="round">
+  <rect x="84" y="72" width="32" height="56" rx="7" fill="#fff"/><path d="M96 119h8"/></g>`;
+const RINGS = `<circle cx="100" cy="100" r="92" fill="none" stroke="#c73246" stroke-width="12"/>
+  <circle cx="100" cy="100" r="75" fill="none" stroke="#fe610b" stroke-width="12"/>
+  <circle cx="100" cy="100" r="58" fill="none" stroke="#ffa001" stroke-width="12"/>`;
+
+// What staff do at each kind of tag. Matches the steps the staff app enforces.
+const COPY = {
+  water: { when: 'Tap before every water test',
+    steps: ['Clock in on your phone.', 'Hold your phone to the rings and open the link.', 'Enter the readings within 15 minutes.'] },
+  service: { when: 'Tap when you finish this check',
+    steps: ['Clock in, then check this area.', 'Hold your phone to the rings and open the link.', 'Record the check and note any problem.'] },
+  // The pool company's report link: no staff account, so no clocking in.
+  company: { when: 'Pool company: report every visit', who: '', short: 'Tap to report a visit',
+    steps: ['Hold your phone to the rings and open the link.', 'Enter the work done and the water readings.', 'Press Submit service report before you leave.'] },
+};
+const copyFor = t => COPY[t.kind] || COPY.water;
+
+function sign(t) {
+  const c = copyFor(t);
+  return `<section class="sign"><div>
+    <img class="logo" src="logo.png" alt="Mar A Lavitch"/>
+    <img class="bar" src="pool-and-bar.png" alt="Pool and Bar"/>
+    <h2 class="place">${esc(t.name)}</h2>
+    <p class="when">${c.when}</p>
+    <svg class="rings" viewBox="0 0 200 200" aria-hidden="true">${RINGS}${PHONE}</svg>
+    <ol>${c.steps.map(s => `<li>${s}</li>`).join('')}</ol>
+    <p class="help">${c.who ?? 'Staff only.'} iPhone: use the top edge. Android: use the middle of the back.</p>
+  </div></section>`;
+}
+// A long name goes on two lines, split at the space nearest its middle.
+function twoLines(name) {
+  const mid = name.length / 2;
+  const cut = [...name].reduce((b, ch, i) => ch === ' ' && Math.abs(i - mid) < Math.abs(b - mid) ? i : b, -1);
+  return name.length > 18 && cut > 0 ? [name.slice(0, cut), name.slice(cut + 1)] : [name];
+}
+function sticker(t) {
+  return `<svg viewBox="0 0 240 240" role="img" aria-label="${esc(t.name)}">
+    <circle cx="120" cy="120" r="119.5" fill="#fff" stroke="#b9aeb5" stroke-dasharray="4 4"/>
+    <circle cx="120" cy="120" r="109" fill="none" stroke="#c73246" stroke-width="8"/>
+    <circle cx="120" cy="120" r="99" fill="none" stroke="#fe610b" stroke-width="8"/>
+    <circle cx="120" cy="120" r="89" fill="none" stroke="#ffa001" stroke-width="8"/>
+    <image href="logo.png" x="72" y="50" width="96" height="33"/>
+    <g transform="translate(60 48) scale(.6)">${PHONE}</g>
+    ${twoLines(t.name).map((line, i, all) => `<text class="fit" x="120" y="${all.length > 1 ? 144 + i * 15 : 152}" text-anchor="middle"
+      font-size="${all.length > 1 ? 14 : 20}" font-weight="700" fill="#6f2b60">${esc(line)}</text>`).join('')}
+    <text x="120" y="${twoLines(t.name).length > 1 ? 176 : 171}" text-anchor="middle" font-size="12" font-weight="600" fill="#2a2028">${copyFor(t).short || 'Staff: tap phone here'}</text>
+  </svg>`;
+}
+
+let TAGS = [];
+function render() {
+  const size = document.querySelector('[name=size]:checked').value;
+  const on = [...document.querySelectorAll('#picks input:checked')].map(i => Number(i.value));
+  const tags = TAGS.filter(t => on.includes(Number(t.id)));
+  const per = { full: 1, card: 4, sticker: 12 }[size];
+  const draw = size === 'sticker' ? sticker : sign;
+  let html = '';
+  for (let i = 0; i < tags.length; i += per)
+    html += `<div class="sheet ${size}">${tags.slice(i, i + per).map(draw).join('')}</div>`;
+  $('out').innerHTML = html || '<p class="empty">Choose at least one tag to print.</p>';
+  $('go').disabled = !tags.length;
+  fit();
+}
+// Tag names run up to 60 characters: shrink to one line, then wrap if tiny.
+function fit() {
+  document.querySelectorAll('.place').forEach(el => {
+    let s = 10;
+    while (el.scrollWidth > el.clientWidth && s > 6) el.style.fontSize = (s -= .5) + 'cqw';
+    if (el.scrollWidth > el.clientWidth) { el.classList.add('wrap'); el.style.fontSize = '5cqw'; }
+  });
+  document.querySelectorAll('text.fit').forEach(el => {
+    const w = el.getComputedTextLength(), size = Number(el.getAttribute('font-size'));
+    if (w > 144) el.setAttribute('font-size', Math.max(8, size * 144 / w));
+    if (el.getComputedTextLength() > 150) { el.setAttribute('textLength', 150); el.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
+  });
+}
+const say = msg => { $('out').innerHTML = `<p class="empty">${esc(msg)}</p>`; };
+
+async function boot() {
+  const setZoom = () => document.body.style.setProperty('--fit', (innerWidth - 32) / 816);
+  setZoom(); addEventListener('resize', setZoom);
+  const want = document.querySelector(`[name=size][value="${CSS.escape(new URLSearchParams(location.search).get('size') || 'full')}"]`);
+  if (want) want.checked = true;
+  let d;
+  try {
+    const r = await fetch('/api/data');
+    if (r.status === 401 || r.status === 403) return say('Sign in to the management page first, then open this page again.');
+    d = await r.json();
+  } catch (e) { return say("Couldn't reach the server. Check your connection and reload."); }
+  const pool = Number(new URLSearchParams(location.search).get('pool')) || Number(localStorage.getItem('pm_active_pool'));
+  TAGS = (d.tags || []).filter(t => !pool || Number(t.poolId) === pool);
+  const club = (d.pools || []).find(p => Number(p.id) === pool);
+  if (club && club.serviceToken) TAGS.push({ id: 0, name: 'Pool service', kind: 'company' });
+  if (!TAGS.length) return say('This pool has no tags yet. Add one under Water tests & NFC tags, then come back.');
+  const only = new URLSearchParams(location.search).get('only') === 'company' && TAGS.some(t => t.kind === 'company');
+  $('picks').insertAdjacentHTML('beforeend', TAGS.map(t =>
+    `<label><input type="checkbox" value="${Number(t.id)}" ${only && t.kind !== 'company' ? '' : 'checked'}/> ${esc(t.name)}</label>`).join(''));
+  $('picks').hidden = false;
+  document.querySelectorAll('.tools input').forEach(i => i.addEventListener('change', render));
+  render();
+}
+boot();
+</script>
+</body>
+</html>

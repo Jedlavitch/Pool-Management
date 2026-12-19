@@ -1653,6 +1653,8 @@ class Handler(BaseHTTPRequestHandler):
             serve_file(self, 'print-qr.html')
         elif p in ('/chair-qr', '/chair-qr.html'):
             serve_file(self, 'chair-qr.html')
+        elif p in ('/tag-signs', '/tag-signs.html'):
+            serve_file(self, 'tag-signs.html')
         elif p in ('/recover', '/recover.html', '/reset'):
             # Deliberately reachable without signing in — it exists precisely for
             # the case where a device won't let you sign in.
