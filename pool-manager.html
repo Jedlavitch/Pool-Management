@@ -312,7 +312,9 @@ td .btn-primary,td .btn-success{background:#fff;color:var(--ink);border-color:va
     <div class="card"><h2>Working now</h2><div id="today-in"></div></div>
     <div class="card"><h2>Today's shifts</h2><div id="today-shifts"></div></div>
     <div class="card"><h2>Pool water</h2><div id="today-water"></div></div>
-    <div class="card"><h2>Food and bar</h2><div id="today-food"></div></div>
+    <div class="card"><h2>Food and bar</h2><div id="today-food"></div>
+      <label style="display:flex;gap:12px;align-items:flex-start;margin-top:14px;min-height:44px;cursor:pointer"><input type="checkbox" id="food-on" onchange="saveFood(this)" style="width:22px;height:22px;margin-top:1px;flex:none;accent-color:var(--purple)"/><span><b style="font-weight:600">We're serving food</b><br/><span style="color:var(--muted)">Turn this off to hide food from guests. Drinks and passes stay.</span></span></label>
+      <p id="food-msg" role="status" style="color:var(--muted)"></p></div>
   </div>
 </div>
 
@@ -1332,6 +1334,7 @@ function renderToday() {
   $('today-food').innerHTML = line('Orders being made', making) + line('Waiting to be paid', owed)
     + line('Sold today', money(orders.filter(o => o.status === 'paid').reduce((n, o) => n + (o.total || 0), 0)))
     + line('Customer bar ordering', (activePool() || {}).bar_open ? 'Open' : 'Closed');
+  $('food-on').checked = (activePool() || {}).food_open !== false;
 
   const alerts = [];
   const asks = (DB.shift_requests || []).filter(r => inPool(r) && r.status === 'pending').length;
@@ -2989,6 +2992,15 @@ async function revokePass(id) {
   if (editingPass === id) editPass(null);
   await refresh();
   renderPasses();
+}
+
+async function saveFood(box) {
+  const on = box.checked, msg = document.getElementById('food-msg');
+  const r = await api.post('/api/food/open', { poolId: activePoolId, open: on }).catch(() => ({}));
+  if (!r.ok) box.checked = !on;
+  msg.textContent = !r.ok ? (r.error || "That didn't save. Try again.") : !r.food.length ? 'Saved. There is no food on the menu yet.'
+    : `${on ? 'Guests can order again' : 'Now hidden from guests'}: ${r.food.join(', ')}.`;
+  await refresh();
 }
 
 // ── Guest experience ───────────────────────────────────────────────────────

@@ -267,7 +267,7 @@ MANAGEMENT_API = (
     '/api/kds-token', '/api/kds-token/revoke', '/api/restore',
     '/api/inventory', '/api/inventory/delete',
     '/api/shift-request/update', '/api/break', '/api/break/delete',
-    '/api/tag', '/api/tag/update', '/api/tag/delete', '/api/pool-service/token', '/api/pool_status',
+    '/api/tag', '/api/tag/update', '/api/tag/delete', '/api/pool-service/token', '/api/pool_status', '/api/food/open',
     '/api/experience', '/api/event', '/api/event/delete', '/api/gallery', '/api/gallery/delete', '/api/guest-message',
 )
 
@@ -591,6 +591,18 @@ def return_stock(data, order, by):
 
 def station_of(item):
     return 'bar' if (item or {}).get('station') == 'bar' else 'kitchen'
+
+
+# Sections of the snack menu that stay on sale when the kitchen isn't cooking.
+NOT_FOOD = re.compile(r'drink|beverage|soda|juice|coffee|pass|shop|merch|retail|rental', re.I)
+
+def is_food(item):
+    return station_of(item) == 'kitchen' and not NOT_FOOD.search(str(item.get('category') or ''))
+
+
+def food_off(pool, item):
+    """True for food at a pool whose manager has switched food off."""
+    return pool.get('food_open') is False and is_food(item)
 
 
 def start_prep(lines):
@@ -1355,7 +1367,11 @@ class Handler(BaseHTTPRequestHandler):
                 'ok': True,
                 'pool': {'id': pool['id'], 'name': pool.get('name', ''),
                          'status': pool.get('status', 'open'), 'tax_rate': pool.get('tax_rate', 0),
-                         'bar_open': bool(pool.get('bar_open'))},
+                         'bar_open': bool(pool.get('bar_open')),
+                         'food_open': pool.get('food_open') is not False},
+                # Anything left to bring to a chair from the snack menu?
+                'has_kitchen': any(m.get('poolId') == pool_id and m.get('active') is not False
+                                   and station_of(m) == 'kitchen' and not food_off(pool, m) for m in d.get('menu', [])),
                 'has_bar': any(m.get('poolId') == pool_id and m.get('active') is not False
                                and station_of(m) == 'bar' for m in d.get('menu', [])),
                 'seats': sorted(seats, key=lambda s: _label_key(s['label'])),
@@ -1367,6 +1383,7 @@ class Handler(BaseHTTPRequestHandler):
                           'soldOut': bool(stock_short(d, stock_needed({m['id']: m}, [{'menuId': m['id'], 'qty': 1}])))}
                          for m in d.get('menu', [])
                          if m.get('poolId') == pool_id and m.get('active') is not False
+                         and not food_off(pool, m)
                          and (station not in STATIONS or station_of(m) == station)],
             })
             return
@@ -1408,7 +1425,8 @@ class Handler(BaseHTTPRequestHandler):
             u = self.current_user() or {}
             self.send_json({
                 'ok': True, 'manager': not u or u.get('role') in MANAGEMENT_ROLES, 'name': u.get('name', ''),
-                'pool': {'id': pid, 'name': pool.get('name', ''), 'bar_open': bool(pool.get('bar_open'))},
+                'pool': {'id': pid, 'name': pool.get('name', ''), 'bar_open': bool(pool.get('bar_open')),
+                         'food_open': pool.get('food_open') is not False},
                 'pools': [{'id': x['id'], 'name': x.get('name', '')} for x in d['pools']],
                 'inventory': [i for i in d['inventory'] if i.get('poolId') == pid],
                 'menu': [m for m in d['menu'] if m.get('poolId') == pid],
@@ -2660,6 +2678,16 @@ class Handler(BaseHTTPRequestHandler):
             save_data(data)
             self.send_json({'ok': True, 'bar_open': pool['bar_open']})
 
+        elif p == '/api/food/open':
+            pool = next((x for x in data['pools'] if x['id'] == body.get('poolId')), None)
+            if not pool:
+                self.send_json({'ok': False, 'error': 'Unknown pool'}, 404); return
+            pool['food_open'] = bool(body.get('open'))
+            save_data(data)
+            self.send_json({'ok': True, 'food_open': pool['food_open'],
+                            'food': [m['name'] for m in data.get('menu', []) if m.get('poolId') == pool['id']
+                                     and m.get('active') is not False and is_food(m)]})
+
         # ── Deck layout ─────────────────────────────────────────────────────
         elif p == '/api/layout':
             pool_id = body.get('poolId')
@@ -3413,6 +3441,8 @@ class Handler(BaseHTTPRequestHandler):
                 src = menu_by_id.get(li.get('menuId'))
                 if not src:
                     continue                      # off-menu or hidden: silently dropped
+                if food_off(pool, src):           # switched off after this phone loaded the menu
+                    self.send_json({'ok': False, 'foodOff': True, 'error': "We're not serving food right now, so we took it off your order."}, 409); return
                 if src.get('noOrder'):            # listed to read, sold in person only
                     self.send_json({'ok': False, 'error': f"{src['name']} can't be ordered online. Please ask in person."}, 409); return
                 qty = max(1, min(20, int(li.get('qty') or 1)))

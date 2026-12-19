@@ -54,6 +54,7 @@ header:has(~ main[hidden]) :is(button,a){display:none}
   <img class="logo" src="logo-line.png" alt="Mar A Lavitch"/><h1>Bar and stock</h1>
   <select id="pool" style="width:auto;color:var(--ink)" aria-label="Pool" hidden></select>
   <button id="open"></button>
+  <button id="food" hidden></button>
   <a id="screen" href="/kds?station=bar" target="_blank">Order screen</a>
   <a href="/maralavitchmanagement" id="dash">Back to Today</a>
   <button id="out">Sign out</button>
@@ -145,7 +146,9 @@ function draw() {
   $('main').hidden = false;
   $('pool').hidden = D.pools.length < 2;
   $('pool').innerHTML = D.pools.map(p => `<option value="${p.id}" ${p.id === pid ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
-  $('open').textContent = D.pool.bar_open ? 'Open. Tap to close ordering' : 'Closed. Tap to open ordering';
+  $('open').textContent = D.pool.bar_open ? 'Bar open. Tap to close' : 'Bar closed. Tap to open';
+  $('food').hidden = !D.manager;
+  $('food').textContent = D.pool.food_open ? 'Food on. Tap to turn off' : 'Food off. Tap to turn on';
   $('dash').hidden = !D.manager;
   $('inv-form').hidden = $('menu-form').hidden = !D.manager;
   document.querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', on); $('t-' + b.dataset.tab).hidden = !on; });
@@ -172,6 +175,7 @@ function draw() {
 document.querySelector('.tabs').onclick = e => { if (e.target.dataset.tab) { tab = e.target.dataset.tab; draw(); } };
 $('pool').onchange = e => { pid = Number(e.target.value); localStorage.setItem('pm_active_pool', pid); resetInv(); resetMenu(); load(); };
 $('open').onclick = () => D && save('/api/bar/open', { poolId: pid, open: !D.pool.bar_open });
+$('food').onclick = () => D && save('/api/food/open', { poolId: pid, open: !D.pool.food_open });
 
 $('stock').onclick = e => {
   const a = e.target.dataset.a, i = D.inventory.find(x => x.id === Number(e.target.dataset.id));

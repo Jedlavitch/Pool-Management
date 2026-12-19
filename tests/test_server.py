@@ -213,6 +213,12 @@ print(oct(os.stat(os.path.join(server.DATA_DIR, '.vapid')).st_mode & 0o777))'''
     s, r, _ = call('/api/guest/menu?station=bar'); ok('customer menu is bar only, no stock counts', {m['name'] for m in r['menu']} == {'Vodka Cola', 'Cola'} and 'recipe' not in json.dumps(r), r)
     ok('alcohol needs 21+', order([(mix, 1)])[0] == 403); ok('name required', order([(cola, 1)], guestName='')[0] == 400)
     ok('kitchen food cannot be bar pickup', order([(burger, 1)])[0] == 400)
+    coke = menu(name='Coke', price=0, category='Drinks'); food = lambda on, who=boss: call('/api/food/open', {'poolId': pid, 'open': on}, who)
+    seen = lambda q='': {m['name'] for m in call(f'/api/guest/menu?pool={pid}{q}')[1]['menu']}
+    ok('food is on until a manager says otherwise', {'Burger', 'Coke'} <= seen()); ok('only managers switch food', food(False, guard)[0] == 403 and food(False, None)[0] == 401 and 'Burger' in seen())
+    r = food(False)[1]; ok('food off hides food, keeps drinks', 'Burger' in r['food'] and 'Coke' not in r['food'] and 'Burger' not in seen() and {'Coke', 'Cola'} <= seen(), r)
+    s, r, _ = order([(burger, 1)]); ok('food cannot be ordered from an old screen', s == 409 and r['foodOff'], r)
+    food(True); ok('food comes back', 'Burger' in seen())
     s, r, _ = order([(mix, 2)], is21=True, payment='account', account='Berg'); first = r
     ok('online orders never record payment', r['order'].get('payment', '') == '' and r['order']['status'] == 'open', r)
     ok('order placed at menu price', s == 200 and r['order']['total'] == 1900, r); ok('sale lowers stock', stock() == {'Vodka': 6, 'Cola': 1}, stock())

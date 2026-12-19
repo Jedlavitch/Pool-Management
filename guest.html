@@ -327,6 +327,8 @@ function renderItems() {
   const list = DATA.menu.filter(m => cat === 'All' || (m.category || 'General') === cat);
   const n = {};
   cart.forEach(li => n[li.menuId] = (n[li.menuId] || 0) + li.qty);
+  $('menu-warn').innerHTML = DATA.pool.food_open ? '' : `<div class="warn">We're not serving food right now.${DATA.menu.length ? ' You can still order these.' : ''}</div>`;
+  $('cats').hidden = !DATA.menu.length;
   $('items').innerHTML = (!ticket && sessionStorage.getItem('mal_ticket') ? `<button class="item" onclick="resume()"><span class="body"><span class="nm">You have an order in progress</span>
       <span class="ds">Tap to see it</span></span><span class="pr">›</span></button>` : '') + (DATA.has_bar ? `<a class="item" style="text-decoration:none" href="/bar?pool=${POOL}${PASS ? '&c=' + encodeURIComponent(PASS) : ''}">
       <span class="body"><span class="nm">Looking for the bar?</span>
@@ -340,7 +342,7 @@ function renderItems() {
       <span class="pr">${m.soldOut ? 'Sold out' : m.noOrder ? (m.price ? money(m.price) + ', ' : '') + 'ask us' : m.price ? money(m.price) : ''}</span>
       ${n[m.id] ? `<span class="badge">${n[m.id]}</span>` : ''}
     </button>`).join('')
-    : '<p class="empty">Nothing on the menu in this section yet.</p>');
+    : DATA.pool.food_open ? '<p class="empty">Nothing on the menu in this section yet.</p>' : '');
 }
 
 function add(id) {
@@ -414,6 +416,13 @@ async function placeOrder() {
     return alert("Couldn't reach the bar. Check your connection and try again.");
   }
   btn.disabled = false; btn.textContent = 'Place order';
+  if (r.foodOff) {
+    // Food was switched off while this phone had it in the order.
+    try { const m = await (await fetch('/api/guest/menu?station=kitchen&pool=' + encodeURIComponent(POOL))).json(); if (m.ok) DATA = m; } catch (e) { /* the message still explains */ }
+    cart = cart.filter(li => DATA.menu.some(m => m.id === li.menuId));
+    renderCats(); renderItems(); renderCart(); updateBar();
+    if (!cart.length) showScreen('menu');
+  }
   if (!r.ok) return alert(r.error || 'That order didn\'t go through.');
   ticket = r.order;
   sessionStorage.setItem('mal_ticket', JSON.stringify({id: r.order.id, token: r.token}));

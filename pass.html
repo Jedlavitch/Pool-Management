@@ -401,7 +401,7 @@ function drawMenu(fresh) {
       <div class="more"><div>${m.desc ? `<p>${esc(m.desc)}</p>` : ''}${m.alcohol ? '<p>21 and over. Staff will check your ID.</p>' : ''}${can ? `<a class="cta" href="${orderURL(m.station, Number(m.id))}">Order this</a>` : `<p>${m.soldOut ? 'This one is sold out today.' : m.noOrder ? (m.station === 'bar' ? 'Ask for this one at the bar.' : 'Ask for this one in person.') : m.station === 'bar' ? 'You can order this when the bar is open.' : 'Ordering is closed right now.'}</p>`}</div></div></div>`;
   }).join('');
   const has = s => all.some(m => !m.noOrder && (m.station === 'bar' ? 'bar' : 'kitchen') === s);
-  const links = [['kitchen', 'Order food'], ['bar', 'Order from the bar']].filter(([s]) => has(s) && isOpen(s));
+  const links = [['kitchen', menu.pool.food_open === false ? 'Order to your chair' : 'Order food'], ['bar', 'Order from the bar']].filter(([s]) => has(s) && isOpen(s));
   $('order-note').innerHTML = links.length ? `<div class="orders">${links.map(([s, n]) => `<a class="cta" href="${orderURL(s)}">${n}</a>`).join('')}</div>` : '<p class="quiet" style="margin-top:16px">Online ordering is closed right now. You can still look around the menu.</p>';
 }
 $('cats').onclick = e => { const b = e.target.closest('[data-cat]'); if (!b) return; cat = b.dataset.cat; openItem = null; const x = $('cats').scrollLeft; drawMenu(true); $('cats').scrollLeft = x; [...$('cats').children].find(c => c.dataset.cat === cat).focus({ preventScroll: true }); };
