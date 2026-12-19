@@ -3,7 +3,8 @@
 
     python3 tests/test_server.py
 """
-import json, os, shutil, socket, subprocess, sys, tempfile, time, urllib.error, urllib.request
+import json, os, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VOL = tempfile.mkdtemp()
 with socket.socket() as s:
@@ -33,7 +34,18 @@ def ok(name, cond, got=''):
     print(('ok    ' if cond else 'FAIL  ') + name + ('' if cond else f'  -> {str(got)[:300]}'))
     if not cond: fails.append(name)
 
-srv = start()
+class Reader(BaseHTTPRequestHandler):
+    """Stands in for Claude: answers with whatever the test put in `shelf`."""
+    shelf, asked, wait = {}, [], 0
+    def log_message(self, *a): pass
+    def do_POST(self):
+        Reader.asked.append(json.loads(self.rfile.read(int(self.headers['Content-Length'])))); time.sleep(Reader.wait)
+        out = json.dumps({'id': 'msg_1', 'type': 'message', 'role': 'assistant', 'model': 'claude-opus-5-5', 'stop_reason': 'end_turn', 'stop_sequence': None,
+                          'usage': {'input_tokens': 1, 'output_tokens': 1}, 'content': [{'type': 'text', 'text': json.dumps(Reader.shelf)}]}).encode()
+        self.send_response(200); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(out))); self.end_headers(); self.wfile.write(out)
+reader = ThreadingHTTPServer(('127.0.0.1', 0), Reader); threading.Thread(target=reader.serve_forever, daemon=True).start()
+
+srv = start(ANTHROPIC_API_KEY='test', ANTHROPIC_BASE_URL=f'http://127.0.0.1:{reader.server_port}')
 try:
     _, r, _ = call('/api/roster'); ok('volume is found without DATA_DIR', r['storage_warning'] == '', r)
     s, r, _ = call('/api/employee', {'name': 'Guard', 'role': 'Lifeguard', 'password': 'x'}); ok('first account must be a manager', s == 400, r)
@@ -43,7 +55,7 @@ try:
         ok(f'private file refused: {f}', call('/' + f, cookie=boss)[0] == 404)
     ok('front page is the home screen, not management', b'id="cards"' in call('/')[1])
     ok('management has its own address', b'page-title' in call('/maralavitchmanagement')[1])
-    for f in ('', 'bar', 'bar-stock', 'order', 'maralavitchstaff', 'kds', 'tag-signs', 'pos-shared.js', 'jsQR.js', 'standalone.js', 'sw.js', 'manifest.json'):
+    for f in ('', 'bar', 'bar-stock', 'cabinet', 'order', 'maralavitchstaff', 'kds', 'tag-signs', 'pos-shared.js', 'jsQR.js', 'standalone.js', 'sw.js', 'manifest.json'):
         ok(f'page served: /{f}', call('/' + f)[0] == 200)
     req = urllib.request.Request(f'http://127.0.0.1:{PORT}/api/ip', headers={'Host': 'club.example.com', 'Cookie': boss})
     ok('links follow the address being used', json.loads(urllib.request.urlopen(req, timeout=10).read())['base_url'] == 'https://club.example.com')
@@ -242,6 +254,37 @@ print(oct(os.stat(os.path.join(server.DATA_DIR, '.vapid')).st_mode & 0o777))'''
     ok('drink ready does not finish the burger', r['kitchen'] == 'new' and r['prep'] == {'kitchen': 'new', 'bar': 'ready'}, r)
     call('/api/inventory/adjust', {'id': can, 'mode': 'receive', 'amount': 24}, boss); call('/api/inventory/adjust', {'id': vodka, 'mode': 'count', 'amount': 25.4}, boss)
     ok('receive and count', stock() == {'Vodka': 25.4, 'Cola': 24}, stock())
+    jpg = '/9j/4AAQ'; before = stock()
+    bot = lambda name, *levels, **k: {'match_id': None, 'name': name, 'kind': 'Vodka', 'container': 'bottle', 'size_ml': 750, 'levels': list(levels), 'level_seen': True, 'sure': True, **k}
+    def photo(*items, problem=None, who=boss, **k):
+        Reader.shelf = {'items': list(items), 'problem': problem}
+        s, r, _ = call('/api/inventory/scan', {'poolId': pid, 'photos': [jpg], **k}, who)
+        if s != 200: return s, r
+        job = r['job']
+        for _ in range(100):
+            r = call('/api/inventory/scan?job=' + job, cookie=who)[1]
+            if r['state'] != 'reading': return s, r
+            time.sleep(.05)
+    ok('scanning needs bar staff', photo(who=None)[0] == 401 and photo(who=guard)[0] == 403)
+    ok('only photos are read', photo(photos=['aGVsbG8='])[0] == 400 and photo(photos=[])[0] == 400 and photo(photos=[jpg] * 7)[0] == 400)
+    s, r = photo(bot("Tito's", 1, 0.4), bot('Vodka', 1, 0.5, match_id=vodka), bot('Odd one', 5, -2, sure=False, match_id=999)); sc = r['scan']
+    ok('a photo fills in stock by itself', stock()["Tito's"] == 1.4 and stock()['Odd one'] == 1 and len(sc['rows']) == 3, (r, stock()))
+    ok('a bottle counted in ounces stays in ounces', stock()['Vodka'] == 38, stock())
+    ok('names already in stock go along, nothing else does', '"Vodka"' in json.dumps(Reader.asked[-1]).replace('\\\\"', '"').replace('\\"', '"') and 'Boss' not in json.dumps(Reader.asked[-1]))
+    ok('it says what it did not see', any(m['name'] == 'Cola' for m in sc['missing']), sc['missing'])
+    tito = next(x['invId'] for x in sc['rows'] if x['name'] == "Tito's")
+    fix = lambda inv, **k: call('/api/inventory/scan/fix', {'scanId': sc['id'], 'invId': inv, **k}, boss)
+    s, r, _ = fix(tito, qty=3, name="Tito's Handmade"); ok('a count can be corrected', s == 200 and stock()["Tito's Handmade"] == 3, r)
+    ok('a bad count is refused', fix(tito, qty='nan')[0] == 400 and fix(vodka, name=' ')[0] == 400)
+    n = len(stock()); s, r = photo(bot("Tito's", 1, match_id=tito), bot('Vodka', 1, match_id=vodka), bot('Campari', 1), scanId=sc['id'])
+    ok('another photo updates the same scan, and keeps corrections', stock()["Tito's Handmade"] == 3 and stock()['Vodka'] == 25.4 and len(stock()) == n + 1 and r['scan']['id'] == sc['id'], (r, stock()))
+    call('/api/inventory/scan/undo', {'scanId': sc['id']}, boss); ok('undo puts stock back', stock() == before, (before, stock()))
+    photo(bot('Aperol', 1)); s, r = photo(bot('aperol', .5), bot('Aperol', 1, size_ml=1000))
+    ok('the same bottle is never listed twice, a bigger one is its own', len(stock()) == len(before) + 1 and sorted(i['qty'] for i in call(f'/api/bar?poolId={pid}', cookie=boss)[1]['inventory'] if i['name'].lower() == 'aperol') == [.5, 1], stock())
+    for i in call(f'/api/bar?poolId={pid}', cookie=boss)[1]['inventory']:
+        if i['name'].lower() == 'aperol': call('/api/inventory/delete', {'id': i['id']}, boss)
+    s, r = photo(problem='Too dark.'); ok('an empty photo changes nothing', r['scan']['problem'] == 'Too dark.' and not r['scan']['rows'] and stock() == before, r)
+    Reader.wait = 1.5; s, r, _ = call('/api/inventory/scan', {'poolId': pid, 'photos': [jpg]}, boss); t0 = time.time(); call('/api/guest/leave', {'code': 'x'}); ok('the club carries on while a photo is read', time.time() - t0 < 1); Reader.wait = 0
     ok('nan refused', call('/api/inventory/adjust', {'id': can, 'mode': 'count', 'amount': 'nan'}, boss)[0] == 400)
 
     srv.kill(); srv.wait(); srv = start()

@@ -952,7 +952,7 @@ header::after{top:0;bottom:auto;height:3px}
   <div id="home-kitchen"></div>
   <div id="home-breaks"></div>
   <div id="home-today"></div>
-  <button class="btn-next" id="home-stock-link" style="display:none;width:100%;margin:12px 0" onclick="openStockCount()">Camera inventory</button>
+  <button class="btn-next" id="home-stock-link" style="display:none;width:100%;margin:12px 0" onclick="location.href='/cabinet?pool='+activePoolId">Scan the liquor cabinet</button>
   <div class="acct"><span>Signed in as <b id="acct-name"></b></span><button onclick="logout()">Sign out</button></div>
   <button class="logout-link" onclick="switchPool()" style="color:var(--blue)">Switch pool</button>
 </div>
@@ -1099,6 +1099,7 @@ header::after{top:0;bottom:auto;height:3px}
   <div id="co-steps"></div>
 </div>
 
+<!-- ── CHEMICALS ──────────────────────────────────────────────────────── -->
 <!-- ── CHEMICALS ──────────────────────────────────────────────────────── -->
 <div class="screen" id="screen-inventory">
   <p class="greeting" style="margin-bottom:3px">Camera inventory</p>
@@ -1415,7 +1416,7 @@ const SCREEN_TITLES = {
   clockin:'Clock in', clockout:'Clock out', request:'Request time', result:'All set',
   name:'Sign in', password:'Sign in', pool:'Choose pool',
   deck:'Chairs', order:'Orders', cart:'Checkout', receipt:'Payment complete',
-  menued:'Edit menu', layout:'Edit deck layout', scan:'Scan a pass', inventory:'Camera inventory',
+  menued:'Edit menu', layout:'Edit deck layout', scan:'Scan a pass',
   'service-check':'Service check',
 };
 function setHeader(id) {
@@ -1427,7 +1428,6 @@ function show(id) {
   // The camera keeps running otherwise — a green light on a phone in someone's
   // pocket, and a battery drain nobody connects back to this app.
   if (id !== 'scan' && typeof stopScan === 'function') stopScan();
-  if (id !== 'inventory' && typeof stopStockCamera === 'function') stopStockCamera();
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById('screen-'+id).classList.add('active');
   window.scrollTo(0, 0);
@@ -1458,62 +1458,6 @@ function showTab(name) {
   if (name === 'chemicals') {
     resetChem();
     renderTagGate();
-  }
-}
-
-// ══ Camera-assisted bar inventory ═════════════════════════════════════════
-let stockPhotoUrl = null, stockCountBusy = false;
-function stopStockCamera() {
-  // The native capture control opens and closes the camera itself. Revoke the
-  // temporary preview URL when staff leave this screen.
-  if (stockPhotoUrl) { URL.revokeObjectURL(stockPhotoUrl); stockPhotoUrl = null; }
-  const preview = document.getElementById('inventory-preview');
-  if (preview) { preview.removeAttribute('src'); preview.hidden = true; preview.style.display = 'none'; }
-}
-async function openStockCount() {
-  show('inventory');
-  const list = document.getElementById('inventory-counts');
-  list.innerHTML = '<p class="empty">Loading stock…</p>';
-  try {
-    const r = await (await apiFetch(`/api/bar?poolId=${encodeURIComponent(activePoolId)}`)).json();
-    if (!r.ok) throw new Error(r.error || 'Could not load bar stock.');
-    list.innerHTML = r.inventory.length ? r.inventory.map(i => `
-      <div class="card" style="margin:10px 0;padding:14px">
-        <label style="display:block;font-weight:600;margin-bottom:6px">${PD.esc(i.name)} <span class="muted">(${PD.esc(i.unit)}) · currently ${Number(i.qty).toFixed(2).replace(/\.00$/,'')}</span></label>
-        <input class="inventory-count" data-id="${i.id}" type="number" min="0" step="any" inputmode="decimal" placeholder="Actual amount on hand" style="width:100%;min-height:46px;border:1px solid var(--border);border-radius:9px;padding:8px 10px;font:inherit"/>
-      </div>`).join('') : '<div class="card"><p class="empty">No bar stock has been set up yet. Ask a manager to add items.</p></div>';
-    if (!document.getElementById('inventory-photo').dataset.bound) {
-      document.getElementById('inventory-photo').dataset.bound = '1';
-      document.getElementById('inventory-photo').onchange = e => {
-        const file = e.target.files?.[0], preview = document.getElementById('inventory-preview');
-        if (stockPhotoUrl) URL.revokeObjectURL(stockPhotoUrl);
-        stockPhotoUrl = file ? URL.createObjectURL(file) : null;
-        preview.src = stockPhotoUrl || ''; preview.hidden = !stockPhotoUrl; preview.style.display = stockPhotoUrl ? 'block' : 'none';
-        e.target.value = '';
-      };
-    }
-  } catch (e) { list.innerHTML = `<div class="card"><p class="empty">${PD.esc(e.message || 'Could not load bar stock.')}</p></div>`; }
-}
-async function saveStockCounts() {
-  if (stockCountBusy) return;
-  const counts = [...document.querySelectorAll('.inventory-count')]
-    .filter(x => x.value !== '')
-    .map(x => ({ id: Number(x.dataset.id), amount: x.value }));
-  if (!counts.length) return alert('Enter at least one on-hand count.');
-  if (counts.some(x => !Number.isFinite(Number(x.amount)) || Number(x.amount) < 0))
-    return alert('Each count must be zero or more.');
-  stockCountBusy = true;
-  const button = document.querySelector('#screen-inventory > .btn-next');
-  if (button) { button.disabled = true; button.textContent = 'Saving…'; }
-  try {
-    const r = await post('/api/inventory/counts', { poolId: Number(activePoolId), counts });
-    if (!r.ok) return alert(r.error || 'Could not save those counts.');
-    stopStockCamera();
-    alert(`${r.count} stock count${r.count === 1 ? '' : 's'} saved.`);
-    await openStockCount();
-  } finally {
-    stockCountBusy = false;
-    if (button) { button.disabled = false; button.textContent = 'Save counts'; }
   }
 }
 

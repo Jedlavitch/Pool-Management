@@ -1,2 +1,3 @@
-# Pure Python stdlib — no third-party packages required.
-# This file exists so Railway/Nixpacks detects this as a Python project.
+# The site itself is Python stdlib. `anthropic` is only used by cabinet.py, to read
+# photos of the liquor cabinet, and is loaded when somebody scans.
+anthropic>=0.118,<2

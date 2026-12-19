@@ -65,7 +65,8 @@ header:has(~ main[hidden]) :is(button,a){display:none}
     <button role="tab" data-tab="stock">Stock</button><button role="tab" data-tab="drinks">Menu</button>
     <button role="tab" data-tab="log">History</button><button role="tab" data-tab="link">Customer link</button>
   </div>
-  <section id="t-stock"><div class="card"><div id="stock"></div></div>
+  <section id="t-stock"><div class="card" style="display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap"><div style="flex:1 1 240px"><h2 style="margin:0">Scan the liquor cabinet</h2><p class="mut">Take a photo and the bottles are counted for you.</p></div><a id="scan" href="/cabinet" style="display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border-radius:10px;background:var(--purple-deep);color:#fff;font-weight:600;text-decoration:none">Open the camera</a></div>
+    <div class="card"><div id="stock"></div></div>
     <form class="card" id="inv-form">
       <h2 id="inv-title">Add something to stock</h2>
       <div class="grid">
@@ -149,17 +150,18 @@ function draw() {
   $('open').textContent = D.pool.bar_open ? 'Bar open. Tap to close' : 'Bar closed. Tap to open';
   $('food').hidden = !D.manager;
   $('food').textContent = D.pool.food_open ? 'Food on. Tap to turn off' : 'Food off. Tap to turn on';
+  $('scan').href = '/cabinet?pool=' + pid;
   $('dash').hidden = !D.manager;
   $('inv-form').hidden = $('menu-form').hidden = !D.manager;
   document.querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', on); $('t-' + b.dataset.tab).hidden = !on; });
   const low = D.inventory.filter(i => i.qty <= (i.low || 0));
   $('low').innerHTML = low.length ? `<div class="warn"><b>Running low:</b> ${low.map(i => `${esc(i.name)} (${num(i.qty)} ${esc(i.unit)})`).join(', ')}</div>` : '';
   $('stock').innerHTML = D.inventory.length ? [...D.inventory].sort((a, b) => a.name.localeCompare(b.name)).map(i => `<div class="row">
-    <div class="nm"><b>${esc(i.name)}</b><br/><small>Warn at ${num(i.low || 0)}${i.cost ? ` · worth $${(i.cost * Math.max(0, i.qty) / 100).toFixed(2)}` : ''}${i.qty < 0 ? ' · sold more than counted, please recount' : ''}</small></div>
+    <div class="nm"><b>${esc(i.name)}</b><br/><small>${[i.category, i.size ? i.size + ' ml' : ''].filter(Boolean).map(x => esc(x) + ' · ').join('')}Warn at ${num(i.low || 0)}${i.cost ? ` · worth $${(i.cost * Math.max(0, i.qty) / 100).toFixed(2)}` : ''}${i.qty < 0 ? ' · sold more than counted, please recount' : ''}</small></div>
     <div class="qty ${i.qty <= 0 ? 'out' : i.qty <= (i.low || 0) ? 'low' : ''}">${num(i.qty)} ${esc(i.unit)}</div>
     <div class="act"><button data-a="receive" data-id="${i.id}">Received</button><button data-a="count" data-id="${i.id}">Count</button><button data-a="waste" data-id="${i.id}">Wasted</button>
     ${D.manager ? `<button data-a="edit" data-id="${i.id}">Edit</button><button class="del" data-a="delete" data-id="${i.id}">Delete</button>` : ''}</div></div>`).join('')
-    : '<p class="mut">Nothing in stock yet. Add your first bottle or case below.</p>';
+    : '<p class="mut">Nothing in stock yet. Scan the cabinet, or add a bottle by hand below.</p>';
   const bar = D.menu.filter(m => m.station === 'bar'), inv = id => D.inventory.find(i => i.id === id) || {};
   const rest = D.menu.filter(m => m.station !== 'bar');
   $('drinks').innerHTML = (bar.length ? bar.map(m => `<div class="row"><div class="nm"><b>${esc(m.name)}</b> ${m.price ? '$' + (m.price / 100).toFixed(2) : m.noOrder ? '(no price yet)' : '$0.00'}${m.noOrder ? ' · not online' : ''}${m.active === false ? ' (hidden)' : ''}${m.alcohol ? ' · 21+' : ''}<br/>

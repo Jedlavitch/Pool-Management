@@ -5,6 +5,7 @@ from email.message import EmailMessage
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 from datetime import datetime, timedelta
+import cabinet
 import drinks
 import webpush
 
@@ -505,7 +506,8 @@ def next_ticket_num(data, pool_id):
 # and every sale takes its recipe off the shelf. Items without one aren't tracked.
 STATIONS = ('kitchen', 'bar')
 BAR_ROLES = MANAGEMENT_ROLES + ('Bartender', 'Cashier')
-BAR_API = ('/api/bar', '/api/inventory/adjust', '/api/inventory/counts', '/api/bar/open')
+BAR_API = ('/api/bar', '/api/inventory/adjust', '/api/bar/open',
+           '/api/inventory/scan', '/api/inventory/scan/fix', '/api/inventory/scan/undo')
 LOG_KEEP = 2000
 
 
@@ -565,6 +567,102 @@ def move_stock(data, item, delta, reason, by, note=''):
                     'title': f"{item.get('name', 'Stock')} is low",
                     'message': f"{item['qty']:g} {item.get('unit', '')} left.", 'read': False,
                     'ts': now.strftime('%Y-%m-%d %H:%M')})
+
+
+# ── Photo scans ────────────────────────────────────────────────────────────
+# A photo of the cabinet fills in the stock list by itself. Each scan remembers
+# what it changed, so a bad one can be put back in one tap.
+SCAN_PHOTOS = 6
+SCANS_A_DAY = 60             # every scan costs money, so a stuck button can't run up a bill
+SCAN_JOBS, SCAN_TIMES = {}, []
+
+
+def scan_view(data, scan):
+    """A scan as the phone shows it, with today's names and counts."""
+    stock = {i['id']: i for i in data['inventory']}
+    seen = {r['invId'] for r in scan['rows']}
+    return {'id': scan['id'], 'problem': scan.get('problem', ''),
+            'rows': [{**r, 'name': stock[r['invId']]['name'], 'unit': stock[r['invId']]['unit'],
+                      'kind': stock[r['invId']].get('category', ''), 'size': stock[r['invId']].get('size'),
+                      'qty': stock[r['invId']]['qty']} for r in scan['rows'] if r['invId'] in stock],
+            'missing': [{'id': i['id'], 'name': i['name'], 'unit': i['unit'], 'qty': i['qty']} for i in data['inventory']
+                        if i.get('poolId') == scan['poolId'] and i['id'] not in seen and i.get('qty', 0) > 0]}
+
+
+def save_scan(data, pool_id, found, problem, by, scan_id=None):
+    """Put what the photos show into stock. Another photo added to the same scan
+    updates it, and anything a person already corrected stays as they left it."""
+    scan = next((x for x in data.setdefault('stock_scans', []) if x['id'] == scan_id and x['poolId'] == pool_id), None)
+    if not scan:
+        if not found:
+            return {'id': None, 'poolId': pool_id, 'rows': [], 'problem': problem}
+        scan = {'id': secrets.token_hex(8), 'poolId': pool_id, 'rows': [], 'by': by,
+                'ts': datetime.now().strftime('%Y-%m-%d %H:%M')}
+        data['stock_scans'].insert(0, scan)
+        del data['stock_scans'][20:]
+    scan['problem'] = problem
+    stock = {i['id']: i for i in data['inventory'] if i.get('poolId') == pool_id}
+    for f in found:
+        # Same name and size is the same bottle, even if the reader missed that.
+        item = stock.get(f['match']) or next((i for i in stock.values() if i['name'].lower() == f['name'].lower()
+                                              and (not f['size'] or i.get('size') in (None, f['size']))), None)
+        row = item and next((r for r in scan['rows'] if r['invId'] == item['id']), None)
+        if row and row.get('fixed'):
+            continue
+        if not item:
+            item = {'id': max([int(datetime.now().timestamp() * 1000)] + [i['id'] + 1 for i in data['inventory']]),
+                    'poolId': pool_id, 'qty': 0, 'name': f['name'], 'unit': f['unit'], 'category': f['kind'],
+                    'low': 0, 'cost': 0}
+            data['inventory'].append(item)
+            row = {'invId': item['id'], 'new': True, 'before': 0}
+            scan['rows'].append(row)
+        elif not row:
+            row = {'invId': item['id'], 'new': False, 'before': item.get('qty', 0)}
+            scan['rows'].append(row)
+        if f['size']:
+            item['size'] = f['size']
+        qty = cabinet.amount(f, item.get('unit', ''))
+        move_stock(data, item, qty - item.get('qty', 0), 'count', by, 'Photo scan')
+        row.update(after=item['qty'], levels=f['levels'], levelSeen=f['levelSeen'], sure=f['sure'])
+    return scan
+
+
+def drop_scan_row(data, scan, row, by):
+    """Take one line back out. Sales made since the scan still count."""
+    item = next((i for i in data['inventory'] if i['id'] == row['invId']), None)
+    scan['rows'].remove(row)
+    if not item:
+        return
+    used = any(x.get('invId') == item['id'] for m in data['menu'] for x in m.get('recipe') or [])
+    if row['new'] and not used:
+        data['inventory'].remove(item)
+    else:
+        move_stock(data, item, row['before'] - row['after'], 'count', by, 'Photo scan undone')
+
+
+def undo_scan(data, scan, by):
+    for row in list(scan['rows']):
+        drop_scan_row(data, scan, row, by)
+    data['stock_scans'].remove(scan)
+
+
+def run_scan(job, pool_id, photos, by, scan_id):
+    """Runs on its own thread. Only the saving at the end takes the data lock."""
+    try:
+        with _DATA_LOCK:
+            known = [{'id': i['id'], 'name': i['name']} for i in load_data()['inventory'] if i.get('poolId') == pool_id]
+        found, problem = cabinet.read(photos, known)
+        with _DATA_LOCK:
+            data = load_data()
+            scan = save_scan(data, pool_id, found, problem, by, scan_id)
+            save_data(data)
+            SCAN_JOBS[job].update(state='done', scan=scan_view(data, scan))
+    except cabinet.Unreadable as e:
+        SCAN_JOBS[job].update(state='error', error=str(e))
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        SCAN_JOBS[job].update(state='error', error="Something went wrong and nothing was saved. Try again.")
 
 
 def take_stock(data, order, menu_by_id, by):
@@ -1415,6 +1513,13 @@ class Handler(BaseHTTPRequestHandler):
         elif p in ('/bar', '/bar.html'):
             # Customers' own page. It only ever talks to /api/guest/*.
             serve_file(self, 'bar.html')
+        elif p in ('/cabinet', '/cabinet.html'):
+            serve_file(self, 'cabinet.html')
+        elif p == '/api/inventory/scan':
+            job = SCAN_JOBS.get((parse_qs(urlparse(self.path).query).get('job') or [''])[0])
+            if not job:
+                self.send_json({'ok': False, 'error': 'That scan stopped before it finished. Take the photo again.'}, 404); return
+            self.send_json({'ok': True, **{k: v for k, v in job.items() if k != 'at'}})
         elif p in ('/bar-stock', '/bar-stock.html'):
             serve_file(self, 'bar-stock.html')
         elif p == '/api/bar':
@@ -1424,7 +1529,7 @@ class Handler(BaseHTTPRequestHandler):
             pid = pool['id']
             u = self.current_user() or {}
             self.send_json({
-                'ok': True, 'manager': not u or u.get('role') in MANAGEMENT_ROLES, 'name': u.get('name', ''),
+                'ok': True, 'scan_ready': cabinet.ready(), 'manager': not u or u.get('role') in MANAGEMENT_ROLES, 'name': u.get('name', ''),
                 'pool': {'id': pid, 'name': pool.get('name', ''), 'bar_open': bool(pool.get('bar_open')),
                          'food_open': pool.get('food_open') is not False},
                 'pools': [{'id': x['id'], 'name': x.get('name', '')} for x in d['pools']],
@@ -1692,6 +1797,7 @@ class Handler(BaseHTTPRequestHandler):
             # would let a guard pose as the kitchen.
             # The stock log is long and only the bar page reads it.
             out.pop('inventory_log', None)
+            out.pop('stock_scans', None)
             # Where guests' phones are reached is nobody's business but the server's.
             out['push_count'] = len(out.pop('push_subs', []))
             out['orders'] = [{k: v for k, v in o.items() if k != 'guestToken'}
@@ -2612,7 +2718,9 @@ class Handler(BaseHTTPRequestHandler):
             if low is None or low < 0:
                 self.send_json({'ok': False, 'error': 'The low-stock number is not a number.'}, 400); return
             fields = {'name': name, 'unit': (body.get('unit') or 'each').strip()[:20],
-                      'category': (body.get('category') or '').strip()[:30], 'low': low, 'cost': cost}
+                      'low': low, 'cost': cost}
+            if 'category' in body:
+                fields['category'] = str(body['category'] or '').strip()[:30]
             item = next((i for i in data['inventory'] if i['id'] == body.get('id')), None)
             if item:
                 item.update(fields)          # the count only ever moves through /adjust
@@ -2643,26 +2751,69 @@ class Handler(BaseHTTPRequestHandler):
             save_data(data)
             self.send_json({'ok': True, 'item': item})
 
-        elif p == '/api/inventory/counts':
-            counts = body.get('counts')
-            if not isinstance(counts, list) or len(counts) > 100:
-                self.send_json({'ok': False, 'error': 'Send a valid list of stock counts.'}, 400); return
-            seen, updates = set(), []
-            for row in counts:
-                item = next((i for i in data.get('inventory', [])
-                             if str(i.get('id')) == str((row or {}).get('id'))
-                             and str(i.get('poolId')) == str(body.get('poolId'))), None)
-                amount = to_amount((row or {}).get('amount'))
-                if not item or item['id'] in seen or amount is None or amount < 0:
-                    self.send_json({'ok': False, 'error': 'One of those counts is invalid. Refresh stock and try again.'}, 400); return
-                seen.add(item['id']); updates.append((item, amount))
-            if not updates:
-                self.send_json({'ok': False, 'error': 'Enter at least one count.'}, 400); return
+        elif p == '/api/inventory/scan':
+            pool = next((x for x in data['pools'] if x['id'] == body.get('poolId')), None)
+            if not pool:
+                self.send_json({'ok': False, 'error': 'Unknown pool'}, 404); return
+            photos = []
+            for x in (body.get('photos') if isinstance(body.get('photos'), list) else []):
+                raw = str(x or '').split(',')[-1]
+                try:
+                    img = base64.b64decode(raw, validate=True)
+                except ValueError:
+                    img = b''
+                if not img.startswith(b'\xff\xd8\xff') or len(img) > 4 * 1024 * 1024:
+                    self.send_json({'ok': False, 'error': 'That picture could not be used. Try another one.'}, 400); return
+                photos.append(raw)
+            if not photos or len(photos) > SCAN_PHOTOS:
+                self.send_json({'ok': False, 'error': f'Use 1 to {SCAN_PHOTOS} photos in one scan.'}, 400); return
+            if not cabinet.ready():
+                self.send_json({'ok': False, 'setup': True, 'error': "Photo reading isn't switched on yet. A manager needs to add the key first."}, 503); return
+            now = time.time()
+            SCAN_TIMES[:] = [t for t in SCAN_TIMES if now - t < 86400]
+            if len(SCAN_TIMES) >= SCANS_A_DAY:
+                self.send_json({'ok': False, 'error': 'That is a lot of scans for one day. Try again tomorrow, or count by hand.'}, 429); return
+            SCAN_TIMES.append(now)
+            for k in [k for k, j in SCAN_JOBS.items() if now - j['at'] > 3600]:
+                del SCAN_JOBS[k]
+            job = secrets.token_hex(12)
+            SCAN_JOBS[job] = {'state': 'reading', 'at': now}
+            # Reading takes a while and this handler holds the data lock, so it
+            # happens on its own thread while the rest of the club carries on.
+            threading.Thread(target=run_scan, daemon=True, args=(
+                job, pool['id'], photos, (self.current_user() or {}).get('name', ''), body.get('scanId'))).start()
+            self.send_json({'ok': True, 'job': job})
+
+        elif p in ('/api/inventory/scan/fix', '/api/inventory/scan/undo'):
+            scan = next((x for x in data.get('stock_scans', []) if x['id'] == body.get('scanId')), None)
+            if not scan:
+                self.send_json({'ok': False, 'error': 'That scan is gone. Change it in the stock list.'}, 404); return
             by = (self.current_user() or {}).get('name', '')
-            for item, amount in updates:
-                move_stock(data, item, amount - item.get('qty', 0), 'count', by, 'Camera-assisted staff inventory')
+            if p.endswith('/undo'):
+                undo_scan(data, scan, by)
+                save_data(data)
+                self.send_json({'ok': True}); return
+            row = next((r for r in scan['rows'] if r['invId'] == body.get('invId')), None)
+            item = row and next((i for i in data['inventory'] if i['id'] == row['invId']), None)
+            if not item:
+                self.send_json({'ok': False, 'error': 'That bottle is no longer in stock.'}, 404); return
+            if body.get('remove') is True:
+                drop_scan_row(data, scan, row, by)
+            else:
+                if 'name' in body:
+                    name = ' '.join(str(body['name']).split())[:60]
+                    if not name:
+                        self.send_json({'ok': False, 'error': 'Give it a name.'}, 400); return
+                    item['name'] = name
+                if 'qty' in body:
+                    qty = to_amount(body['qty'])
+                    if qty is None or qty < 0:
+                        self.send_json({'ok': False, 'error': 'Enter a number.'}, 400); return
+                    move_stock(data, item, qty - item['qty'], 'count', by, 'Corrected after a photo scan')
+                    row['after'] = item['qty']
+                row['fixed'], row['sure'] = True, True
             save_data(data)
-            self.send_json({'ok': True, 'count': len(updates)})
+            self.send_json({'ok': True, 'scan': scan_view(data, scan)})
 
         elif p == '/api/inventory/delete':
             data['inventory'] = [i for i in data['inventory'] if i['id'] != body.get('id')]
