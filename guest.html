@@ -416,10 +416,10 @@ async function placeOrder() {
     return alert("Couldn't reach the bar. Check your connection and try again.");
   }
   btn.disabled = false; btn.textContent = 'Place order';
-  if (r.foodOff) {
-    // Food was switched off while this phone had it in the order.
+  if (r.foodOff || r.soldOut) {
+    // Something was switched off while this phone had it in the order.
     try { const m = await (await fetch('/api/guest/menu?station=kitchen&pool=' + encodeURIComponent(POOL))).json(); if (m.ok) DATA = m; } catch (e) { /* the message still explains */ }
-    cart = cart.filter(li => DATA.menu.some(m => m.id === li.menuId));
+    cart = cart.filter(li => DATA.menu.some(m => m.id === li.menuId && !m.soldOut));
     renderCats(); renderItems(); renderCart(); updateBar();
     if (!cart.length) showScreen('menu');
   }

@@ -55,6 +55,7 @@ header:has(~ main[hidden]) :is(button,a){display:none}
 .in-app .tabs{display:grid;grid-template-columns:repeat(4,auto)}.in-app .tabs button{padding:8px 4px;font-size:.92rem}
 #stock h3{font-size:1.05rem;font-weight:700;margin:22px 0 0}#stock h3:first-child{margin-top:0}
 #find{margin-bottom:14px}
+.so{display:flex;align-items:center;gap:8px;min-height:44px}.so *{pointer-events:none}.so i{flex:none;width:34px;height:20px;border-radius:10px;background:var(--mut);position:relative}.so i::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff}.so[aria-checked=true]{color:var(--red);font-weight:600}.so[aria-checked=true] i{background:var(--red)}.so[aria-checked=true] i::after{transform:translateX(14px)}
 .it{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--edge);flex-wrap:wrap}.it .nm{flex:1 1 0;min-width:0;overflow-wrap:anywhere}.it small{color:var(--mut);font-size:.87rem;display:block}
 .it .amtb{min-height:48px;min-width:92px;font-weight:600;font-variant-numeric:tabular-nums}.it .amtb.low{color:var(--amb)}.it .amtb.out{color:var(--red)}
 .it .more{min-height:48px;padding:0 10px;border:0;background:none;color:var(--purple-deep);text-decoration:underline}
@@ -198,17 +199,19 @@ function draw() {
   const low = D.inventory.filter(i => i.qty <= (i.low || 0));
   $('low').innerHTML = low.length ? `<div class="warn"><b>Running low:</b> ${low.map(i => `${esc(i.name)} (${num(i.qty)} ${esc(i.unit)})`).join(', ')}</div>` : '';
   drawStock();
-  const status = m => { const k = D.makes[m.id]; return !k ? '' : k.out.length ? `<br/><b style="color:var(--red)">${!D.pool.stock_menu ? 'Short' : k.dry ? 'Alcohol-free only' : 'Sold out'}: not enough ${esc(k.out.join(', ').toLowerCase())}</b>` : (m.recipe || []).some(r => D.pool.in_stock[r.pour || r.invId]) ? '<br/>Marked in stock by staff' : k.left === null ? '' : `<br/>Enough for about ${k.left >= 1000 ? '1,000+' : k.left}`; };
+  const gone = m => !!m.sold_out || (D.pool.stock_menu && D.makes[m.id] && D.makes[m.id].out.length > 0 && !D.makes[m.id].dry);
+  const status = m => { const k = D.makes[m.id]; return m.sold_out ? `<br/><b style="color:var(--red)">Marked sold out${m.sold_out.by ? ' by ' + esc(m.sold_out.by) : ''}</b>` : !k ? '' : k.out.length ? `<br/><b style="color:var(--red)">${!D.pool.stock_menu ? 'Short' : k.dry ? 'Alcohol-free only' : 'Sold out'}: not enough ${esc(k.out.join(', ').toLowerCase())}</b>` : (m.recipe || []).some(r => D.pool.in_stock[r.pour || r.invId]) ? '<br/>Marked in stock by staff' : k.left === null ? '' : `<br/>Enough for about ${k.left >= 1000 ? '1,000+' : k.left}`; };
   const bar = D.menu.filter(m => m.station === 'bar'), inv = id => D.inventory.find(i => i.id === id) || {};
   const rest = D.menu.filter(m => m.station !== 'bar');
   const marks = Object.entries(D.pool.in_stock);
   $('drinks').innerHTML = (marks.length ? `<h2>Marked in stock by staff</h2><p class="mut">These count as in stock until someone counts them.</p>${marks.map(([k, v]) => `<div class="row"><div class="nm"><b>${esc(v.name)}</b><br/><small>${esc(v.by || 'setup')}, ${esc(v.ts)}</small></div><button data-out="${esc(k)}">We're out</button></div>`).join('')}<h2 style="margin-top:20px">Drinks</h2>` : '') + (bar.length ? bar.map(m => `<div class="row"><div class="nm"><b>${esc(m.name)}</b> ${m.price ? '$' + (m.price / 100).toFixed(2) : m.noOrder ? '(no price yet)' : '$0.00'}${m.noOrder ? ' · not online' : ''}${m.active === false ? ' (hidden)' : ''}${m.alcohol ? ' · 21+' : ''}<br/>
-    <small>${(m.recipe || []).length ? 'Uses ' + m.recipe.map(r => r.pour ? `${num(r.amount)} oz ${esc(r.pour.toLowerCase())}` : `${num(r.amount)} ${esc(inv(r.invId).unit)} ${esc(inv(r.invId).name)}`).join(', ') : 'Not linked to stock, so it never sells out'}${status(m)}</small></div>
-    ${D.makes[m.id] && D.makes[m.id].out.length && D.pool.stock_menu ? `<button class="p" data-have="${m.id}">We have it</button>` : ''}${D.manager ? `<div class="act"><button data-m="edit" data-id="${m.id}">Edit</button><button data-m="off" data-id="${m.id}">Move to snack bar</button></div>` : ''}</div>`).join('') : '<p class="mut">No drinks on the bar menu yet.</p>')
+    <small>${(m.recipe || []).length ? 'Uses ' + m.recipe.map(r => r.pour ? `${num(r.amount)} oz ${esc(r.pour.toLowerCase())}` : `${num(r.amount)} ${esc(inv(r.invId).unit)} ${esc(inv(r.invId).name)}`).join(', ') : 'Not linked to stock'}${status(m)}</small></div>
+    <button class="so" role="switch" aria-checked="${gone(m)}" aria-label="${esc(m.name)} sold out" data-sold="${m.id}"><span>Sold out</span><i></i></button>
+    ${!m.sold_out && D.makes[m.id] && D.makes[m.id].out.length && D.makes[m.id].dry && D.pool.stock_menu ? `<button class="p" data-have="${m.id}">We have it</button>` : ''}${D.manager ? `<div class="act"><button data-m="edit" data-id="${m.id}">Edit</button><button data-m="off" data-id="${m.id}">Move to snack bar</button></div>` : ''}</div>`).join('') : '<p class="mut">No drinks on the bar menu yet.</p>')
     + (D.manager && rest.length ? `<div class="row"><label class="nm" for="mv">Move an item here from the snack bar menu<select id="mv"><option value="">Choose…</option>${rest.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label></div>` : '');
   if ($('mv')) $('mv').onchange = e => e.target.value && save('/api/menu/update', { id: Number(e.target.value), station: 'bar' });
-  const why = { sale: 'Sold', receive: 'Received', waste: 'Wasted', count: 'Counted', void: 'Returned', marked: 'Marked in stock', unmarked: 'Marked as out' };
-  $('log').innerHTML = D.log.length ? D.log.map(l => `<div class="row"><div class="nm"><b>${esc(l.name)}</b> ${why[l.reason] || ''}<br/><small>${esc(l.ts)} · ${esc(l.by || 'setup')}${l.note ? ' · ' + esc(l.note) : ''}</small></div>${/marked$/.test(l.reason) ? '' : `<div class="qty">${l.delta > 0 ? '+' : ''}${num(l.delta)}</div><small>${num(l.qty)} ${esc(l.unit)} left</small>`}</div>`).join('') : '<p class="mut">Nothing has moved yet.</p>';
+  const why = { sale: 'Sold', receive: 'Received', waste: 'Wasted', count: 'Counted', void: 'Returned', marked: 'Marked in stock', unmarked: 'Marked as out', soldout: 'Switched to sold out', backon: 'Back on sale' };
+  $('log').innerHTML = D.log.length ? D.log.map(l => `<div class="row"><div class="nm"><b>${esc(l.name)}</b> ${why[l.reason] || ''}<br/><small>${esc(l.ts)} · ${esc(l.by || 'setup')}${l.note ? ' · ' + esc(l.note) : ''}</small></div>${/marked$|soldout|backon/.test(l.reason) ? '' : `<div class="qty">${l.delta > 0 ? '+' : ''}${num(l.delta)}</div><small>${num(l.qty)} ${esc(l.unit)} left</small>`}</div>`).join('') : '<p class="mut">Nothing has moved yet.</p>';
   const u = `${location.origin}/bar?pool=${pid}`;
   if ($('url').textContent !== u) { $('url').textContent = $('url').href = u; $('qr').innerHTML = ''; if (window.QRCode) new QRCode($('qr'), { text: u, width: 220, height: 220 }); }
 }
@@ -257,6 +260,15 @@ $('r-add').onclick = () => addIng();
 function resetMenu() { editMenu = null; $('menu-form').reset(); $('recipe').innerHTML = ''; $('m-cancel').hidden = true; $('m-title').textContent = 'Add a drink'; }
 $('m-cancel').onclick = resetMenu;
 $('drinks').onclick = async e => {
+  const sw = e.target.closest('[data-sold]');
+  if (sw) {
+    const m = D.menu.find(x => x.id === Number(sw.dataset.sold)), off = sw.getAttribute('aria-checked') === 'true', k = D.makes[m.id];
+    const keys = off && D.pool.stock_menu && k && k.out.length && !k.dry ? k.keys : [];
+    sw.disabled = true;
+    if (!off || m.sold_out) if (!await save('/api/menu/sold-out', { id: m.id, on: !off })) { sw.disabled = false; return; }
+    for (const key of keys) if (!await save('/api/stock/override', { poolId: pid, key, on: true })) { sw.disabled = false; return; }
+    return;
+  }
   if (e.target.dataset.out) return save('/api/stock/override', { poolId: pid, key: e.target.dataset.out, on: false });
   if (e.target.dataset.have) {
     for (const key of D.makes[e.target.dataset.have].keys) if (!await save('/api/stock/override', { poolId: pid, key, on: true })) return;

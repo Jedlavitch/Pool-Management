@@ -1558,7 +1558,8 @@ class Handler(BaseHTTPRequestHandler):
                           'desc': m.get('desc', ''), 'taxable': m.get('taxable', True),
                           'station': station_of(m), 'alcohol': bool(m.get('alcohol')),
                           'noOrder': bool(m.get('noOrder')),
-                          **dict(zip(('soldOut', 'options'), on_the_shelf(d, pool, m)))}
+                          **dict(zip(('soldOut', 'options'), on_the_shelf(d, pool, m))),
+                          **({'soldOut': True} if m.get('sold_out') else {})}
                          for m in d.get('menu', [])
                          if m.get('poolId') == pool_id and m.get('active') is not False
                          and not food_off(pool, m)
@@ -2778,6 +2779,25 @@ class Handler(BaseHTTPRequestHandler):
             save_data(data)
             self.send_json({'ok': True, 'item': item})
 
+        elif p == '/api/menu/sold-out':
+            # A switch for whoever sells the item. It stays put until somebody turns it back.
+            item = next((m for m in data.get('menu', []) if m['id'] == body.get('id')), None)
+            if not item:
+                self.send_json({'ok': False, 'error': 'That item is no longer on the menu. Refresh the page.'}, 404); return
+            u = self.current_user() or {}
+            if u and u.get('role') not in MANAGEMENT_ROLES and str(item.get('poolId')) not in {str(x) for x in u.get('poolIds') or []}:
+                self.send_json({'ok': False, 'error': 'Choose a pool you are staffed at.'}, 403); return
+            if u and station_of(item) == 'bar' and u.get('role') not in BAR_ROLES:
+                self.send_json({'ok': False, 'error': 'Only the bar team can change bar drinks.'}, 403); return
+            on, now = body.get('on') is True, datetime.now().strftime('%Y-%m-%d %H:%M')
+            if on != bool(item.get('sold_out')):
+                item['sold_out'] = {'by': u.get('name', ''), 'ts': now} if on else None
+                data.setdefault('inventory_log', []).insert(0, {'id': ts(), 'poolId': item.get('poolId'), 'invId': None,
+                    'name': item['name'], 'unit': '', 'delta': 0, 'qty': 0, 'reason': 'soldout' if on else 'backon',
+                    'by': u.get('name', ''), 'note': '', 'ts': now})
+                save_data(data)
+            self.send_json({'ok': True, 'item': item})
+
         elif p == '/api/menu/delete':
             data['menu'] = [m for m in data.get('menu', []) if m['id'] != body['id']]
             save_data(data)
@@ -3764,6 +3784,8 @@ class Handler(BaseHTTPRequestHandler):
                     continue                      # off-menu or hidden: silently dropped
                 if food_off(pool, src):           # switched off after this phone loaded the menu
                     self.send_json({'ok': False, 'foodOff': True, 'error': "We're not serving food right now, so we took it off your order."}, 409); return
+                if src.get('sold_out'):           # staff switched it off by hand
+                    self.send_json({'ok': False, 'soldOut': True, 'error': f"Sorry, {src['name']} just sold out."}, 409); return
                 if src.get('noOrder'):            # listed to read, sold in person only
                     self.send_json({'ok': False, 'error': f"{src['name']} can't be ordered online. Please ask in person."}, 409); return
                 qty = max(1, min(20, int(li.get('qty') or 1)))

@@ -57,6 +57,7 @@ resolves its own LAN IP and `.local` hostname so you don't have to look either o
 - Stock counted in ounces, cans or bottles, with a low-stock warning
 - Staff photograph the liquor cabinet at `/cabinet` and the bottles go straight into stock, up to 10 photos at a time, with one-tap undo. Needs an `ANTHROPIC_API_KEY` variable on the host
 - Stock, cabinet photos and barcodes are a tab in the staff app, for managers, bartenders and cashiers. Its order screen shows what each drink uses and what is running out
+- Every item on the staff Order screen has a Sold out switch. It stays on until staff turn it off, and guests can't order the item meanwhile. Lifeguards can switch food and snacks, not bar drinks
 - If the count is wrong, managers, bartenders and cashiers can tap "We have it" on a sold-out drink. Lifeguards don't see bar drinks or stock. Guests can order it again until somebody counts that bottle or taps "We're out". Who did it is in History
 - Cases are received at `/receive` by barcode. New barcodes are looked up in Open Food Facts, then remembered
 - Drinks say what they pour by kind ("2 oz tequila"), show as sold out when the stock can't make one, and lower the count when they sell

@@ -354,6 +354,16 @@ print(oct(os.stat(os.path.join(server.DATA_DIR, '.vapid')).st_mode & 0o777))'''
     have('Gin', False); ok('and can be taken back', now()['Gin & Tonic']['soldOut'])
     have('Gin'); gin = add('Beefeater', category='Gin', qty=1); call('/api/inventory/adjust', {'id': gin, 'mode': 'count', 'amount': 0}, boss)
     ok('counting it puts the real number back in charge', now()['Gin & Tonic']['soldOut'] and 'Gin' not in call(f'/api/bar?poolId={pid}', cookie=boss)[1]['pool']['in_stock']); call('/api/inventory/delete', {'id': gin}, boss)
+    sold = lambda item, on=True, who=pour: call('/api/menu/sold-out', {'id': item, 'on': on}, who)[0]
+    lid = m['House Lemonade']['id']
+    ok('the sold out switch needs staff, and the bar team for bar drinks', sold(lid, who=None) == 401 and sold(lid, who=guard) == 403 and sold(1) == 404)
+    ok('staff can switch a drink to sold out', sold(lid) == 200 and now()['House Lemonade']['soldOut'])
+    s, r, _ = drink([{'menuId': lid, 'qty': 1}]); ok('and guests cannot order it', s == 409 and r['soldOut'], r)
+    call('/api/menu/update', {'id': lid, 'desc': 'Fresh'}, boss); ok('editing it leaves the switch alone', now()['House Lemonade']['soldOut'])
+    ok('it goes back on sale', sold(lid, False) == 200 and not now()['House Lemonade']['soldOut'] and drink([{'menuId': lid, 'qty': 1}])[0] == 200)
+    log = call(f'/api/bar?poolId={pid}', cookie=boss)[1]['log']; ok('both are in the history', [x['reason'] for x in log if x['reason'] in ('soldout', 'backon')][:2] == ['backon', 'soldout'])
+    _, r, _ = call('/api/menu', {'poolId': pid, 'name': 'Test Pretzel', 'price': 5, 'category': 'Snacks'}, boss); sid = r['item']['id']
+    ok('lifeguards can switch snacks', sold(sid, who=guard) == 200); call('/api/menu/delete', {'id': sid}, boss)
     pour_id = next(e['id'] for e in call('/api/data', cookie=boss)[1]['employees'] if e['name'] == 'Pour'); call('/api/employee/delete', {'id': pour_id}, boss)
     follow = lambda on, who=boss: call('/api/bar/follow-stock', {'poolId': pid, 'on': on}, who)[0]
     ok('only managers stop the menu following stock', follow(False, guard) == 403 and follow(False) == 200 and not now()['Gin & Tonic']['soldOut'] and drink([{'menuId': marg['id'], 'qty': 1}], is21=True)[0] == 200); follow(True)

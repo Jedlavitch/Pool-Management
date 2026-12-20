@@ -665,7 +665,14 @@ select.form-inp{cursor:pointer;}
 .menu-tile{background:var(--card);border:1.5px solid var(--border);border-radius:var(--r-sm);padding:10px 6px 9px;
   display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;font-family:inherit;
   color:var(--text);box-shadow:var(--shadow);position:relative;min-height:88px;justify-content:center;transition:transform .1s;}
-.menu-tile:active{transform:scale(.95);border-color:var(--blue);}
+.menu-tile:has(.add:active){transform:scale(.95);border-color:var(--blue);}
+.menu-tile{padding:0!important;gap:0!important;justify-content:flex-start!important;align-items:stretch!important;min-width:0}
+.menu-tile .add{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:80px;padding:10px 6px 6px;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.menu-tile .so{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 4px;border:0;border-top:1px solid var(--border);background:none;color:var(--muted);font:inherit;font-size:.8rem;cursor:pointer}
+.menu-tile .so i{flex:none;width:30px;height:18px;border-radius:9px;background:var(--muted);position:relative;transition:background .15s}.menu-tile .so i::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .15s}
+.menu-tile .so[aria-checked=true]{color:var(--red);font-weight:600}.menu-tile .so[aria-checked=true] i{background:var(--red)}.menu-tile .so[aria-checked=true] i::after{transform:translateX(12px)}.menu-tile .so:disabled{opacity:.5}
+.menu-tile.gone .nm,.menu-tile.gone .pr,.menu-tile.gone .of{opacity:.6}
+@media (prefers-reduced-motion:reduce){.menu-tile .so i,.menu-tile .so i::after{transition:none}}
 #screen-inventory{padding:0}#screen-inventory.active{position:fixed;left:0;right:0;max-width:480px;margin:0 auto;z-index:50}
 #stock-frame{display:block;width:100%;height:100%;border:0;background:var(--bg)}
 .short-line{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;font-size:.88rem;color:var(--red)}.short-line button{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:10px;background:var(--green);color:#fff;font:inherit;font-weight:600}
@@ -3161,13 +3168,13 @@ function renderMenuGrid() {
   const qty = {};
   cart.forEach(li => { if (li.menuId) qty[li.menuId] = (qty[li.menuId] || 0) + li.qty; });
   document.getElementById('menu-grid').innerHTML = items.map(m => `
-    <button class="menu-tile" onclick="addToCart(${m.id})">
+    <div class="menu-tile ${isOut(m) ? 'gone' : ''}"><button class="add" onclick="addToCart(${m.id})">
       ${qty[m.id] ? `<span class="qty">${qty[m.id]}</span>` : ''}
       
       <span class="nm">${PD.esc(m.name)}</span>
       <span class="pr">${PD.money(m.price)}</span>
       ${usesText(m) ? `<span class="of">${PD.esc(usesText(m))}</span>` : ''}${leftText(m)}
-    </button>`).join('');
+    </button><button class="so" role="switch" aria-checked="${isOut(m)}" aria-label="${PD.esc(m.name)} sold out" onclick="flipSold(${m.id}, this)"><span>Sold out</span><i></i></button></div>`).join('');
   renderMarked();
   document.getElementById('menu-empty').innerHTML = items.length ? '' :
     `<p class="empty">${poolMenu().length ? 'Nothing in this category.' : 'No menu items yet.' + (isManager() ? ' Tap below to build your menu.' : ' Ask a manager to set up the menu.')}</p>`;
@@ -3209,6 +3216,37 @@ function setChoice(i, n, k) {
   renderCart();
 }
 
+/* Sold out to guests: switched off by hand, or nothing left to make it with. */
+const shortOut = m => myPool()?.stock_menu !== false && makes(m).out.length > 0 && !makes(m).dry;
+const isOut = m => !!m.sold_out || shortOut(m);
+async function flipSold(id, b) {
+  const m = menuById()[id];
+  if (!m) return;
+  const on = !isOut(m);
+  if (!on && shortOut(m) && !worksBar()) return askShort(m);
+  if (b) b.disabled = true;
+  let ok = true;
+  if (on || m.sold_out) {
+    const r = await post('/api/menu/sold-out', { id, on }).catch(() => ({ error: "Couldn't reach the server. Try again." }));
+    ok = !!r.ok;
+    if (!ok) alert(r.error || 'That did not save. Try again.');
+  }
+  // Back on sale means guests can order it, so a wrong count mustn't hold it back.
+  if (ok && !on && shortOut(m)) for (const key of makes(m).keys || []) if (!(ok = await markStock(key, true))) break;
+  await loadPos().catch(() => {});
+  renderMenuGrid();
+  return ok;
+}
+function askSold(m) {
+  openForm(`<div class="modal-title">${PD.esc(m.name)} is marked sold out</div>
+    <div class="modal-sub">${m.sold_out.by ? `${PD.esc(m.sold_out.by)} switched it off. ` : ''}Guests can't order it until it's back on sale.</div>
+    <div class="sheet-actions">
+      <button class="sheet-btn go wide" onclick="backOn(${m.id})">Put it back on sale and add it</button>
+      <button class="sheet-btn wide" onclick="closeForm()">Cancel</button>
+    </div>`);
+}
+async function backOn(id) { if (await flipSold(id)) { closeForm(); addToCart(id); } }
+
 const toldShort = new Set(), listed = (a, w) => a.map(x => PD.esc(x.toLowerCase())).join(w);
 function askShort(m) {
   const k = makes(m), what = listed(k.out, ' or ');
@@ -3240,6 +3278,7 @@ function renderMarked() {
 function addToCart(menuId) {
   const m = menuById()[menuId];
   if (!m) return;
+  if (m.sold_out) return askSold(m);
   // The stock can be wrong and the bottle can be right there, so ask, don't block.
   if (makes(m).out.length && !toldShort.has(menuId)) return askShort(m);
   // Only merge into an untouched line — once a line has been customised, a
