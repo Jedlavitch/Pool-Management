@@ -68,8 +68,8 @@ def read(photos, known):
     content.append({'type': 'text', 'text': 'Already in stock:\n' + (json.dumps(known, ensure_ascii=False) if known else 'nothing yet')
                     + '\n\nTake stock of these photos.'})
     try:
-        r = anthropic.Anthropic(timeout=240, max_retries=1).beta.messages.create(
-            model=MODEL, max_tokens=16000, system=SYSTEM,
+        r = anthropic.Anthropic(timeout=400, max_retries=1).beta.messages.create(
+            model=MODEL, max_tokens=24000, system=SYSTEM,
             messages=[{'role': 'user', 'content': content}],
             output_config={'effort': 'high', 'format': {'type': 'json_schema', 'schema': SCHEMA}},
             betas=['server-side-fallback-2026-07-01'], fallbacks='default')

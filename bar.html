@@ -55,7 +55,7 @@ h2{font-size:1.1rem;font-weight:600;color:var(--ink)}.row b{font-weight:500;font
 .rnd{font-weight:400}.note{border-radius:9px}
 .make{display:grid;gap:8px;padding:0 0 14px}.row:has(+ .make){border-bottom:0}.make:not(:has(+ .make)){border-bottom:1px solid var(--line,rgba(0,0,0,.1))}.gl{font-size:.9rem;font-weight:500}
 .ch{display:flex;flex-wrap:wrap;gap:8px}.ch button{font:inherit;font-size:.93rem;min-height:44px;padding:8px 14px;border-radius:9px;border:1px solid rgba(111,43,96,.3);background:#fff;color:var(--ink);cursor:pointer;transition:background .2s,color .2s,transform .12s}
-.ch button:active{transform:scale(.96)}.ch button[aria-pressed=true]{background:var(--purple);border-color:var(--purple);color:#fff}
+.ch button:disabled{opacity:.5;cursor:default}.ch button:active{transform:scale(.96)}.ch button[aria-pressed=true]{background:var(--purple);border-color:var(--purple);color:#fff}
 .tk-how{display:block;color:var(--quiet);font-size:.9rem}
 @media(prefers-reduced-motion:reduce){.ch button{transition:none}}
 body:has(#s-ticket:not([hidden])) #sub{display:none}
@@ -114,17 +114,20 @@ const picks = {};
 function glasses(m) {
   const all = picks[m.id] = (picks[m.id] || []).slice(0, cart[m.id] || 0);
   while (all.length < (cart[m.id] || 0)) all.push((m.options || []).map(() => 0));
+  // Never leave a glass on a choice we've run out of.
+  all.forEach(g => (m.options || []).forEach((o, i) => { if (o.choices[g[i]].out) g[i] = Math.max(0, o.choices.findIndex(c => !c.out)); }));
   return all;
 }
 function strong(m, g) {
   const c = (m.options || []).map((o, i) => o.choices[g[i]] || {});
   return c.some(x => x.adds) || (!!m.alcohol && !c.some(x => x.free));
 }
+const dry = m => !!m.alcohol && (m.options || []).some(o => o.choices.some(c => c.free && !c.out) && o.choices.every(c => c.free || c.out));
 const anyStrong = () => chosen().some(x => glasses(x.m).some(g => strong(x.m, g)));
 function makeIt(m) {
   if (!(m.options || []).length || !cart[m.id]) return '';
   return glasses(m).map((g, n) => `<div class="make">${cart[m.id] > 1 ? `<b class="gl">${esc(m.name)} ${n + 1}</b>` : ''}${m.options.map((o, i) =>
-    `<div class="ch" role="group" aria-label="${esc(o.name)} for ${esc(m.name)}${cart[m.id] > 1 ? ' ' + (n + 1) : ''}">${o.choices.map((c, k) => `<button data-pick="${[m.id, n, i, k].join()}" aria-pressed="${g[i] === k}">${esc(c.name)}</button>`).join('')}</div>`).join('')}</div>`).join('');
+    `<div class="ch" role="group" aria-label="${esc(o.name)} for ${esc(m.name)}${cart[m.id] > 1 ? ' ' + (n + 1) : ''}">${o.choices.map((c, k) => `<button data-pick="${[m.id, n, i, k].join()}" aria-pressed="${g[i] === k}" ${c.out ? 'disabled' : ''}>${esc(c.name)}${c.out ? ' (sold out)' : ''}</button>`).join('')}</div>`).join('')}</div>`).join('');
 }
 function toSend() {
   const by = new Map();
@@ -171,7 +174,7 @@ function drawMenu() {
     (open ? '' : '<p class="note">You can look at the menu, but ordering is off until the bar opens. This page updates by itself.</p>') +
     (D.menu.length ? cats.map(c => `<h2>${esc(c)}</h2>` + D.menu.filter(m => (m.category || 'Drinks') === c).map(m => `
       <div class="row ${m.soldOut ? 'out' : ''}">
-        <div class="nm"><b>${esc(m.name)}</b><small>${[(m.price ? money(m.price) : ''), esc(m.desc), m.alcohol ? '21+' : '', m.noOrder && open && some ? 'Ask at the bar' : ''].filter(Boolean).join(' · ')}</small></div>
+        <div class="nm"><b>${esc(m.name)}</b><small>${[(m.price ? money(m.price) : ''), esc(m.desc), m.alcohol && !dry(m) ? '21+' : '', dry(m) && !m.soldOut ? 'Alcohol-free only right now' : '', m.noOrder && open && some ? 'Ask at the bar' : ''].filter(Boolean).join(' · ')}</small></div>
         ${stepper(m)}</div>${makeIt(m)}`).join('')).join('') : '<p class="note">The bar menu isn\'t ready yet.</p>');
   if ($('see')) $('see').onclick = () => follow(true);
   drawBar();

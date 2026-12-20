@@ -5,7 +5,7 @@ from email.message import EmailMessage
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 from datetime import datetime, timedelta
-import cabinet
+import barcode, cabinet
 import drinks
 import webpush
 
@@ -268,7 +268,7 @@ MANAGEMENT_API = (
     '/api/kds-token', '/api/kds-token/revoke', '/api/restore',
     '/api/inventory', '/api/inventory/delete',
     '/api/shift-request/update', '/api/break', '/api/break/delete',
-    '/api/tag', '/api/tag/update', '/api/tag/delete', '/api/pool-service/token', '/api/pool_status', '/api/food/open',
+    '/api/tag', '/api/tag/update', '/api/tag/delete', '/api/pool-service/token', '/api/pool_status', '/api/food/open', '/api/bar/follow-stock',
     '/api/experience', '/api/event', '/api/event/delete', '/api/gallery', '/api/gallery/delete', '/api/guest-message',
 )
 
@@ -502,12 +502,14 @@ def next_ticket_num(data, pool_id):
 
 # ── Bar stock ──────────────────────────────────────────────────────────────
 # A stock item is something on the shelf, counted in whatever unit the bar
-# thinks in (bottle, can, oz). A menu item may carry a recipe, [{invId, amount}],
-# and every sale takes its recipe off the shelf. Items without one aren't tracked.
+# thinks in (bottle, can, oz). A menu item may carry a recipe, and every sale takes
+# it off the shelf. A row is either one stock item, {invId, amount in its unit}, or
+# any bottle of a kind, {pour: 'Tequila', amount in oz}. Items without one aren't tracked.
 STATIONS = ('kitchen', 'bar')
 BAR_ROLES = MANAGEMENT_ROLES + ('Bartender', 'Cashier')
 BAR_API = ('/api/bar', '/api/inventory/adjust', '/api/bar/open',
-           '/api/inventory/scan', '/api/inventory/scan/fix', '/api/inventory/scan/undo')
+           '/api/inventory/scan', '/api/inventory/scan/fix', '/api/inventory/scan/undo',
+           '/api/inventory/barcode')
 LOG_KEEP = 2000
 
 
@@ -527,23 +529,83 @@ def clean_recipe(data, pool_id, recipe):
         if not isinstance(row, dict):
             continue
         amount = to_amount(row.get('amount'))
-        if row.get('invId') in known and amount and amount > 0:
+        if not amount or amount < 0:
+            continue
+        if row.get('pour') in drinks.POURS:
+            out.append({'pour': row['pour'], 'amount': amount})
+        elif row.get('invId') in known:
             out.append({'invId': row['invId'], 'amount': amount})
     return out
 
 
-def stock_needed(menu_by_id, lines):
-    need = {}
-    for li in lines:
-        for row in (menu_by_id.get(li.get('menuId')) or {}).get('recipe') or []:
-            need[row['invId']] = round(need.get(row['invId'], 0) + row['amount'] * li['qty'], 3)
-    return need
+def plan_stock(data, pool_id, wanted):
+    """What to take off the shelf for wanted = [(menu item, choices, qty)].
+    Gives back ({invId: amount}, {what ran out: [drinks it stops]}).
+
+    Until a pool has counted any spirits at all, drinks that ask for one aren't
+    held back: nobody has said what is on the shelf yet."""
+    stock = {i['id']: i for i in data.get('inventory', [])}
+    shelf = {}
+    for i in stock.values():
+        if i.get('poolId') == pool_id and drinks.pour_of(i) and drinks.ounces(i):
+            shelf.setdefault(drinks.pour_of(i), []).append(i)
+    left, take, out = {k: i.get('qty', 0) for k, i in stock.items()}, {}, {}
+
+    def pour(inv_id, amount):
+        take[inv_id] = round(take.get(inv_id, 0) + amount, 3)
+        left[inv_id] -= amount
+
+    rows = [(row, item, qty) for item, choices, qty in wanted for row in drinks.uses(item, choices, stock)]
+    # Exact bottles first, so "any vodka" can't use up one a drink needs by name.
+    for row, item, qty in sorted(rows, key=lambda r: 'pour' in r[0]):
+        need = row['amount'] * qty
+        if 'pour' not in row:
+            if left[row['invId']] + 1e-6 < need:
+                out.setdefault(stock[row['invId']]['name'], []).append(item['name'])
+            pour(row['invId'], need)
+            continue
+        if not shelf:
+            continue
+        # The bottle already open goes first, then whichever there is most of.
+        bottles = sorted(shelf.get(row['pour'], []), key=lambda i: (round(left[i['id']] % 1, 3) == 0, -left[i['id']]))
+        for i in bottles:
+            got = min(need, max(0, left[i['id']]) * drinks.ounces(i))
+            if got > 1e-6:
+                pour(i['id'], got / drinks.ounces(i))
+                need -= got
+        if need > .05:
+            out.setdefault(row['pour'], []).append(item['name'])
+            if bottles:                         # staff can still sell it, and the count shows it was short
+                pour(bottles[0]['id'], need / drinks.ounces(bottles[0]))
+    return take, out
 
 
-def stock_short(data, need):
-    """Stock ids that can't cover this. An item deleted from stock doesn't block."""
-    have = {i['id']: i.get('qty', 0) for i in data.get('inventory', [])}
-    return [k for k, v in need.items() if k in have and have[k] + 1e-6 < v]
+def on_the_shelf(data, pool, item):
+    """(sold out?, the drink's choices with any we can't make marked 'out')"""
+    options = item.get('options') or []
+    if pool.get('stock_menu') is False:
+        return False, options
+    at = next((n for n, o in enumerate(options) if any(c.get('adds') or c.get('free') for c in o['choices'])), None)
+    if at is None:
+        return bool(plan_stock(data, pool['id'], [(item, None, 1)])[1]), options
+    marked = [{**c, **({'out': True} if plan_stock(data, pool['id'], [(item, [0] * at + [n], 1)])[1] else {})}
+              for n, c in enumerate(options[at]['choices'])]
+    return all(c.get('out') for c in marked), [{**o, 'choices': marked} if n == at else o for n, o in enumerate(options)]
+
+
+def can_make(data, pool_id, item):
+    """For the people running the bar: what is missing, and roughly how many are left."""
+    out = plan_stock(data, pool_id, [(item, None, 1)])[1]
+    if out:
+        return {'out': list(out), 'left': 0, 'dry': not on_the_shelf(data, {'id': pool_id}, item)[0]}
+    take = plan_stock(data, pool_id, [(item, None, 1)])[0]
+    if not take:
+        return {'out': [], 'left': None}
+    lo, hi = 1, 1000
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        lo, hi = (lo, mid - 1) if plan_stock(data, pool_id, [(item, None, mid)])[1] else (mid, hi)
+    return {'out': [], 'left': lo}
 
 
 def move_stock(data, item, delta, reason, by, note=''):
@@ -572,7 +634,7 @@ def move_stock(data, item, delta, reason, by, note=''):
 # ── Photo scans ────────────────────────────────────────────────────────────
 # A photo of the cabinet fills in the stock list by itself. Each scan remembers
 # what it changed, so a bad one can be put back in one tap.
-SCAN_PHOTOS = 6
+SCAN_PHOTOS = 10
 SCANS_A_DAY = 60             # every scan costs money, so a stuck button can't run up a bill
 SCAN_JOBS, SCAN_TIMES = {}, []
 
@@ -665,12 +727,12 @@ def run_scan(job, pool_id, photos, by, scan_id):
         SCAN_JOBS[job].update(state='error', error="Something went wrong and nothing was saved. Try again.")
 
 
-def take_stock(data, order, menu_by_id, by):
+def take_stock(data, order, wanted, by):
     """Take an order's ingredients off the shelf and remember exactly what went,
     so voiding returns that and not whatever the recipe says later."""
-    need = stock_needed(menu_by_id, order['items'])
+    need = plan_stock(data, order.get('poolId'), wanted)[0]
     stock = {i['id']: i for i in data.get('inventory', [])}
-    order['stock'] = [{'invId': k, 'amount': v} for k, v in need.items() if k in stock]
+    order['stock'] = [{'invId': k, 'amount': v} for k, v in need.items()]
     for row in order['stock']:
         move_stock(data, stock[row['invId']], -row['amount'], 'sale', by, f"Order #{order.get('num')}")
 
@@ -1103,7 +1165,7 @@ def guess_mime(path):
 # backups and the key that signs sessions. Pages have their own routes.
 STATIC_FILES = frozenset((
     'theme.css', 'logo.png', 'logo-line.png', 'pool-and-bar.png', 'icon-180.png', 'icon-512.png',
-    'app-url.js', 'install.js', 'jsQR.js', 'pos-shared.js', 'standalone.js', 'starter-data.js',
+    'amount.js', 'app-url.js', 'install.js', 'jsQR.js', 'pos-shared.js', 'standalone.js', 'starter-data.js',
 ))
 
 
@@ -1477,8 +1539,8 @@ class Handler(BaseHTTPRequestHandler):
                           'category': m.get('category', 'General'), 'emoji': m.get('emoji', ''),
                           'desc': m.get('desc', ''), 'taxable': m.get('taxable', True),
                           'station': station_of(m), 'alcohol': bool(m.get('alcohol')),
-                          'noOrder': bool(m.get('noOrder')), 'options': m.get('options') or [],
-                          'soldOut': bool(stock_short(d, stock_needed({m['id']: m}, [{'menuId': m['id'], 'qty': 1}])))}
+                          'noOrder': bool(m.get('noOrder')),
+                          **dict(zip(('soldOut', 'options'), on_the_shelf(d, pool, m)))}
                          for m in d.get('menu', [])
                          if m.get('poolId') == pool_id and m.get('active') is not False
                          and not food_off(pool, m)
@@ -1520,6 +1582,16 @@ class Handler(BaseHTTPRequestHandler):
             if not job:
                 self.send_json({'ok': False, 'error': 'That scan stopped before it finished. Take the photo again.'}, 404); return
             self.send_json({'ok': True, **{k: v for k, v in job.items() if k != 'at'}})
+        elif p in ('/receive', '/receive.html'):
+            serve_file(self, 'receive.html')
+        elif p == '/api/inventory/barcode':
+            q = parse_qs(urlparse(self.path).query)
+            pid, code = _int_or_none((q.get('poolId') or [None])[0]), barcode.tidy((q.get('code') or [''])[0])
+            if not code:
+                self.send_json({'ok': False, 'error': "That number doesn't look right. Scan it again, or check what you typed."}, 400); return
+            item = next((i for i in load_data()['inventory'] if i.get('poolId') == pid and code in (i.get('codes') or {})), None)
+            self.send_json({'ok': True, 'code': code, 'item': item, 'each': item['codes'][code] if item else None,
+                            'guess': None if item else barcode.look_up(code)})
         elif p in ('/bar-stock', '/bar-stock.html'):
             serve_file(self, 'bar-stock.html')
         elif p == '/api/bar':
@@ -1531,10 +1603,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({
                 'ok': True, 'scan_ready': cabinet.ready(), 'manager': not u or u.get('role') in MANAGEMENT_ROLES, 'name': u.get('name', ''),
                 'pool': {'id': pid, 'name': pool.get('name', ''), 'bar_open': bool(pool.get('bar_open')),
-                         'food_open': pool.get('food_open') is not False},
+                         'food_open': pool.get('food_open') is not False, 'stock_menu': pool.get('stock_menu') is not False},
                 'pools': [{'id': x['id'], 'name': x.get('name', '')} for x in d['pools']],
                 'inventory': [i for i in d['inventory'] if i.get('poolId') == pid],
                 'menu': [m for m in d['menu'] if m.get('poolId') == pid],
+                'pours': drinks.POURS, 'kinds': sorted(set(cabinet.KINDS) | set(drinks.POURS)),
+                'makes': {m['id']: can_make(d, pid, m) for m in d['menu'] if m.get('poolId') == pid and station_of(m) == 'bar'},
                 'log': [x for x in d['inventory_log'] if x.get('poolId') == pid][:150],
             })
         elif p in ('/', '/index.html'):
@@ -2721,6 +2795,11 @@ class Handler(BaseHTTPRequestHandler):
                       'low': low, 'cost': cost}
             if 'category' in body:
                 fields['category'] = str(body['category'] or '').strip()[:30]
+            if 'size' in body:
+                size = to_amount(body['size'] or 0)
+                if size is None or size and not 20 <= size <= 20000:
+                    self.send_json({'ok': False, 'error': 'The bottle size should be in ml, such as 750.'}, 400); return
+                fields['size'] = int(size) or None
             item = next((i for i in data['inventory'] if i['id'] == body.get('id')), None)
             if item:
                 item.update(fields)          # the count only ever moves through /adjust
@@ -2815,11 +2894,44 @@ class Handler(BaseHTTPRequestHandler):
             save_data(data)
             self.send_json({'ok': True, 'scan': scan_view(data, scan)})
 
+        elif p == '/api/inventory/barcode':
+            code, pid = barcode.tidy(body.get('code')), body.get('poolId')
+            each, cases = body.get('each'), body.get('cases')
+            if not code or not any(x['id'] == pid for x in data['pools']):
+                self.send_json({'ok': False, 'error': 'Scan the barcode again.'}, 400); return
+            if type(each) is not int or type(cases) is not int or not 1 <= each <= 500 or not 1 <= cases <= 100:
+                self.send_json({'ok': False, 'error': 'Use whole numbers, up to 500 in a case and 100 cases at a time.'}, 400); return
+            u = self.current_user() or {}
+            item = next((i for i in data['inventory'] if i['id'] == body.get('invId') and i.get('poolId') == pid), None)
+            if body.get('invId') and not item:
+                self.send_json({'ok': False, 'error': 'That stock item is gone. Scan it again.'}, 404); return
+            if not item:
+                name = ' '.join(str(body.get('name') or '').split())[:60]
+                if not name:
+                    self.send_json({'ok': False, 'error': 'Give it a name.'}, 400); return
+                item = next((i for i in data['inventory'] if i.get('poolId') == pid and i['name'].lower() == name.lower()), None)
+            if not item:
+                item = {'id': max([ts()] + [i['id'] + 1 for i in data['inventory']]), 'poolId': pid, 'qty': 0, 'name': name,
+                        'unit': body['unit'] if body.get('unit') in ('can', 'bottle', 'carton', 'each') else 'can',
+                        'category': body['kind'] if body.get('kind') in cabinet.KINDS else 'Mixer', 'low': 0, 'cost': 0}
+                data['inventory'].append(item)
+            for i in data['inventory']:                # one barcode means one thing
+                if i.get('poolId') == pid and i is not item:
+                    (i.get('codes') or {}).pop(code, None)
+            item.setdefault('codes', {})[code] = each
+            # Selling it lowers the count, once a manager says which menu item it is.
+            sold = next((m for m in data['menu'] if m['id'] == body.get('menuId') and m.get('poolId') == pid and not m.get('recipe')), None)
+            if sold and (not u or u.get('role') in MANAGEMENT_ROLES):
+                sold['recipe'] = [{'invId': item['id'], 'amount': 1}]
+            move_stock(data, item, each * cases, 'receive', u.get('name', ''), 'Barcode scanned')
+            save_data(data)
+            self.send_json({'ok': True, 'item': item, 'added': each * cases})
+
         elif p == '/api/inventory/delete':
             data['inventory'] = [i for i in data['inventory'] if i['id'] != body.get('id')]
             for m in data['menu']:
                 if m.get('recipe'):
-                    m['recipe'] = [x for x in m['recipe'] if x['invId'] != body.get('id')]
+                    m['recipe'] = [x for x in m['recipe'] if 'pour' in x or x['invId'] != body.get('id')]
             save_data(data)
             self.send_json({'ok': True})
 
@@ -2830,6 +2942,14 @@ class Handler(BaseHTTPRequestHandler):
             pool['bar_open'] = bool(body.get('open'))
             save_data(data)
             self.send_json({'ok': True, 'bar_open': pool['bar_open']})
+
+        elif p == '/api/bar/follow-stock':
+            pool = next((x for x in data['pools'] if x['id'] == body.get('poolId')), None)
+            if not pool:
+                self.send_json({'ok': False, 'error': 'Unknown pool'}, 404); return
+            pool['stock_menu'] = bool(body.get('on'))
+            save_data(data)
+            self.send_json({'ok': True, 'stock_menu': pool['stock_menu']})
 
         elif p == '/api/food/open':
             pool = next((x for x in data['pools'] if x['id'] == body.get('poolId')), None)
@@ -3557,7 +3677,7 @@ class Handler(BaseHTTPRequestHandler):
                 'prep': start_prep(lines),
                 'alcohol': any((menu_by_id.get(li['menuId']) or {}).get('alcohol') for li in lines),
             }
-            take_stock(data, order, menu_by_id, order['empName'])
+            take_stock(data, order, [(menu_by_id[li['menuId']], None, li['qty']) for li in lines if li['menuId'] in menu_by_id], order['empName'])
             data.setdefault('orders', []).insert(0, order)
             save_data(data)
             self.send_json({'ok': True, 'order': order})
@@ -3589,7 +3709,7 @@ class Handler(BaseHTTPRequestHandler):
             # device is the last thing that should be setting what a drink costs.
             menu_by_id = {m['id']: m for m in data.get('menu', [])
                           if m.get('poolId') == pool_id and m.get('active') is not False}
-            lines, subtotal, taxable_base, alcohol = [], 0, 0, False
+            lines, wanted, subtotal, taxable_base, alcohol = [], [], 0, 0, False
             for li in body.get('items', [])[:40]:
                 src = menu_by_id.get(li.get('menuId'))
                 if not src:
@@ -3605,6 +3725,7 @@ class Handler(BaseHTTPRequestHandler):
                     taxable_base += line_total
                 how, strong = drinks.picked(src, li.get('choices'))
                 alcohol = alcohol or strong
+                wanted.append((src, li.get('choices'), qty))
                 lines.append({'menuId': src['id'], 'name': src['name'], 'price': src['price'],
                               'qty': qty, 'note': ', '.join(x for x in (how, (li.get('note') or '').strip()[:120]) if x),
                               'total': line_total, 'station': station_of(src)})
@@ -3617,10 +3738,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({'ok': False, 'error': 'Only bar items can be picked up at the bar.'}, 400); return
             if alcohol and body.get('is21') is not True:
                 self.send_json({'ok': False, 'error': 'You must be 21 or older to order alcohol.'}, 403); return
-            short = stock_short(data, stock_needed(menu_by_id, lines))
+            short = plan_stock(data, pool_id, wanted)[1] if pool.get('stock_menu') is not False else {}
             if short:
-                gone = [li['name'] for li in lines
-                        if any(x['invId'] in short for x in menu_by_id[li['menuId']].get('recipe') or [])]
+                gone = [name for names in short.values() for name in names]
                 self.send_json({'ok': False, 'soldOut': True, 'error':
                     f"Sorry, we don't have enough left for: {', '.join(dict.fromkeys(gone))}."}, 409); return
 
@@ -3657,7 +3777,7 @@ class Handler(BaseHTTPRequestHandler):
                 'guestToken': secrets.token_urlsafe(16),
                 'guestContact': (body.get('contact') or '').strip()[:120],
             }
-            take_stock(data, order, menu_by_id, 'Guest order')
+            take_stock(data, order, wanted, 'Guest order')
             data.setdefault('orders', []).insert(0, order)
 
             # Tell the floor a chair just ordered — nobody is watching the pass.
@@ -3827,7 +3947,7 @@ if __name__ == '__main__':
         pass
     try:
         _club = load_data()
-        if drinks.add_printed_menu(_club, int(datetime.now().timestamp() * 1000)):
+        if drinks.add_printed_menu(_club, int(datetime.now().timestamp() * 1000)) + drinks.add_printed_recipes(_club):
             save_data(_club)
     except Exception as e:                      # never a reason not to open
         print(f'[menu] printed drinks not added: {e!r}', flush=True)

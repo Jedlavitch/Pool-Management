@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="theme-color" content="#fff8ed"/>
+<title>Scan a case in</title>
+<link rel="stylesheet" href="theme.css"/><link rel="icon" href="icon-180.png"/><link rel="apple-touch-icon" href="icon-180.png"/>
+<!-- Gives iPhones the same barcode reader other phones have built in. -->
+<script src="https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/dist/iife/polyfill.min.js" integrity="sha384-TS2GiWIEZIgEzvRITsWmlxpin/+Z5KZ1+wVemg+ZnQ+JNm94ZCxB1C6EbQqpLNcq" crossorigin="anonymous" defer></script>
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:var(--cream);color:var(--ink);font-size:17px;line-height:1.4;min-height:100vh;-webkit-text-size-adjust:100%}
+[hidden]{display:none!important}
+main{max-width:560px;margin:0 auto;padding:calc(64px + env(safe-area-inset-top)) 20px calc(40px + env(safe-area-inset-bottom))}
+h1{font-size:1.8rem;line-height:1.15;font-weight:700;letter-spacing:-.01em;text-wrap:balance;overflow-wrap:anywhere}h1:focus{outline:0}
+p{text-wrap:pretty}.quiet{color:var(--quiet)}
+button,input,select{font:inherit;color:inherit}
+.main,.side{display:flex;align-items:center;justify-content:center;width:100%;min-height:54px;padding:10px 18px;border-radius:14px;font-weight:600;font-size:1.08rem;text-decoration:none;cursor:pointer;margin-top:12px}
+.main{border:0;background:var(--purple-deep);color:#fff;margin-top:24px}.side{border:1px solid var(--field);background:#fff;color:var(--ink)}
+.main:disabled{opacity:.5}
+#view{position:relative;margin-top:20px;aspect-ratio:4/3;border-radius:18px;overflow:hidden;background:var(--ink)}
+#view video{width:100%;height:100%;object-fit:cover}
+#view i{position:absolute;inset:26% 9%;border:3px solid var(--amber);border-radius:14px}
+#type{display:flex;gap:10px;margin-top:18px}#type input{flex:1;min-width:0}#type button{min-height:50px;padding:0 20px;border:1px solid var(--field);border-radius:12px;background:#fff;font-weight:600;cursor:pointer}
+label{display:block;font-weight:600;margin-top:18px}
+input,select{width:100%;min-height:50px;padding:8px 12px;margin-top:6px;border:1px solid var(--field);border-radius:12px;background:#fff;font-size:17px;font-weight:400}
+#type input{margin:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.sum{margin-top:22px;font-weight:600;font-size:1.15rem}
+#say{color:var(--red);font-weight:600;margin-top:16px}#say:empty{display:none}
+</style>
+</head>
+<body>
+<a class="goback corner" id="back" href="/bar-stock"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Stock</a>
+<main>
+  <section id="s-look">
+    <h1>Scan a case in</h1>
+    <p class="quiet" style="margin-top:8px">Point the camera at the barcode on the case. It reads by itself.</p>
+    <div id="view" hidden><video id="cam" playsinline muted></video><i aria-hidden="true"></i></div>
+    <button class="main" id="start">Start the camera</button>
+    <form id="type"><input id="digits" inputmode="numeric" autocomplete="off" maxlength="40" aria-label="Barcode number" placeholder="Or type the number"/><button>Find</button></form>
+    <p class="quiet" id="tip" style="margin-top:18px">A barcode you haven't used before is looked up in Open Food Facts, a free product list. After that the club remembers it.</p>
+  </section>
+  <form id="s-item" hidden>
+    <h1 id="title" tabindex="-1"></h1>
+    <p class="quiet" id="lead" style="margin-top:8px"></p>
+    <div id="new" hidden>
+      <label>What is it?<select id="which"></select></label>
+      <div id="fresh"><label>Name<input id="name" maxlength="60" placeholder="Coca-Cola"/></label>
+        <div class="two"><label>Counted in<select id="unit"><option value="can">Cans</option><option value="bottle">Bottles</option><option value="carton">Cartons</option><option value="each">Each</option></select></label><label>Kind<select id="kind"></select></label></div></div>
+      <label id="sold-box">Sold on the menu as<select id="sold"></select></label>
+    </div>
+    <div class="two"><label><span id="each-l">How many in a case</span><input id="each" type="number" min="1" max="500" step="1" inputmode="numeric" required/></label><label>How many cases<input id="cases" type="number" min="1" max="100" step="1" inputmode="numeric" required/></label></div>
+    <p class="sum" id="sum" aria-live="polite"></p>
+    <button class="main" id="add">Add to stock</button><button type="button" class="side" id="no">Cancel</button>
+  </form>
+  <section id="s-done" hidden>
+    <h1 id="d-t" tabindex="-1"></h1><p class="quiet" id="d-s" style="margin-top:8px"></p>
+    <button class="main" id="next">Scan the next case</button><a class="side" href="/bar-stock">Done</a><button class="side" id="undo">Undo</button>
+  </section>
+  <p id="say" role="alert"></p>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let pool = Number(new URLSearchParams(location.search).get('pool') || localStorage.getItem('pm_active_pool')) || 0;
+let bar = null, hit = null, last = null, stream = null, run = 0;
+const say = t => { $('say').textContent = t || ''; }, num = v => +(+v).toFixed(2);
+const many = (n, u) => `${num(n)} ${u}${/^(can|bottle|carton)$/.test(u) && num(n) !== 1 ? 's' : ''}`;
+const oops = e => say(e.person || "Can't reach the server. Check your connection and try again.");
+const show = id => { ['s-look', 's-item', 's-done'].forEach(x => { $(x).hidden = x !== id; }); window.scrollTo(0, 0); };
+async function call(path, body) {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
+  if (r.status === 401) { location.href = '/bar-stock'; throw Object.assign(new Error(), { person: 'Please sign in first.' }); }
+  const d = await r.json();
+  if (!d.ok) throw Object.assign(new Error(), { person: d.error || 'Something went wrong. Try again.' });
+  return d;
+}
+
+function stop() { run++; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; $('view').hidden = true; $('start').hidden = false; }
+async function start() {
+  say(''); stop();
+  if (!window.BarcodeDetector) return say("The barcode reader didn't load. Check your connection, or type the number.");
+  const me = ++run; $('start').hidden = true;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    if (me !== run) return s.getTracks().forEach(t => t.stop());
+    stream = s; $('view').hidden = false; $('cam').srcObject = s; await $('cam').play();
+  } catch (e) { if (me === run) { stop(); say('The camera is blocked or in use. Allow it in your browser settings, or type the number.'); } return; }
+  const eye = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'code_128'] });
+  // Two matching reads in a row, since a blurred one can pass for another product.
+  for (let seen = '', fails = 0; me === run; await new Promise(r => setTimeout(r, 120))) {
+    let got = [];
+    try { got = await eye.detect($('cam')); fails = 0; } catch (e) { if (++fails > 25 && me === run) { stop(); return say("The barcode reader isn't working on this phone. Type the number instead."); } }
+    const b = got.find(x => x.format !== 'itf' || x.rawValue.length === 14);
+    if (!b || me !== run) continue;
+    if (b.rawValue === seen) { if (navigator.vibrate) navigator.vibrate(60); stop(); return find(seen); }
+    seen = b.rawValue;
+  }
+}
+async function find(code) {
+  say(''); $('start').disabled = true; $('start').textContent = 'Looking it up…';
+  try {
+    const [b, r] = await Promise.all([call('/api/bar?poolId=' + pool), call(`/api/inventory/barcode?poolId=${pool}&code=${encodeURIComponent(code)}`)]);
+    bar = b; hit = r; ask();
+  } catch (x) { oops(x); }
+  $('start').disabled = false; $('start').textContent = 'Start the camera';
+}
+function ask() {
+  const g = hit.guess || {}, i = hit.item;
+  show('s-item'); $('new').hidden = !!i; $('digits').value = '';
+  $('title').textContent = i ? i.name : g.name ? 'New barcode' : "We don't know this one yet";
+  $('lead').textContent = i ? `${many(i.qty, i.unit)} in stock now.` : g.name ? 'Check this is right. You only do it once.' : 'Tell us what it is once, and the next scan will know.';
+  if (!i) {
+    $('which').innerHTML = '<option value="">Something new</option>' + (bar.inventory.length ? `<optgroup label="Already in stock">${[...bar.inventory].sort((a, b) => a.name.localeCompare(b.name)).map(x => `<option value="${Number(x.id)}">${esc(x.name)}</option>`).join('')}</optgroup>` : '');
+    $('kind').innerHTML = bar.kinds.map(k => `<option>${esc(k)}</option>`).join('');
+    $('name').value = g.name || ''; $('unit').value = g.unit || 'can'; $('kind').value = g.kind || 'Mixer';
+    const free = bar.menu.filter(m => !(m.recipe || []).length && m.active !== false);
+    $('sold').innerHTML = '<option value="">Not sold on its own</option>' + free.map(m => `<option value="${Number(m.id)}">${esc(m.name)}</option>`).join('');
+    $('sold-box').hidden = !bar.manager || !free.length;
+  }
+  $('each').value = hit.each || g.each || ''; $('cases').value = 1; paint(); $('title').focus({ preventScroll: true });
+}
+const unit = () => { const x = hit.item || bar.inventory.find(v => v.id === Number($('which').value)); return x ? x.unit : $('unit').value; };
+function paint() {
+  $('fresh').hidden = !!$('which').value; $('name').required = !hit.item && !$('which').value;
+  const n = Number($('each').value) * Number($('cases').value);
+  $('sum').textContent = n > 0 ? `Adds ${many(n, unit())}` : '';
+}
+$('s-item').oninput = paint;
+$('s-item').onsubmit = async e => {
+  e.preventDefault(); say(''); $('add').disabled = true;
+  const invId = hit.item ? hit.item.id : Number($('which').value) || null;
+  try {
+    const r = await call('/api/inventory/barcode', { poolId: pool, code: hit.code, each: Number($('each').value), cases: Number($('cases').value), invId,
+      name: $('name').value, unit: $('unit').value, kind: $('kind').value, menuId: hit.item ? null : Number($('sold').value) || null });
+    last = r; show('s-done');
+    $('d-t').textContent = `Added ${many(r.added, r.item.unit)}`; $('d-s').textContent = `${r.item.name}: ${many(r.item.qty, r.item.unit)} in stock.`;
+    $('undo').hidden = false; $('d-t').focus({ preventScroll: true });
+  } catch (x) { oops(x); }
+  $('add').disabled = false;
+};
+$('undo').onclick = async () => {
+  try {
+    const r = await call('/api/inventory/adjust', { id: last.item.id, mode: 'count', amount: Math.max(0, last.item.qty - last.added), note: 'Barcode scan undone' });
+    $('undo').hidden = true; $('d-t').textContent = 'Taken back out'; $('d-s').textContent = `${r.item.name}: ${many(r.item.qty, r.item.unit)} in stock.`; say('');
+  } catch (x) { oops(x); }
+};
+$('no').onclick = () => { say(''); show('s-look'); };
+$('next').onclick = () => { show('s-look'); start(); };
+$('start').onclick = start;
+$('type').onsubmit = e => { e.preventDefault(); if ($('digits').value.trim()) { stop(); find($('digits').value); } };
+document.addEventListener('visibilitychange', () => { if (document.hidden && stream) stop(); });
+call('/api/bar?poolId=' + pool).then(r => { bar = r; pool = r.pool.id; }).catch(oops);
+</script>
+</body>
+</html>

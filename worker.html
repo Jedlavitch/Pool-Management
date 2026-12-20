@@ -952,7 +952,8 @@ header::after{top:0;bottom:auto;height:3px}
   <div id="home-kitchen"></div>
   <div id="home-breaks"></div>
   <div id="home-today"></div>
-  <button class="btn-next" id="home-stock-link" style="display:none;width:100%;margin:12px 0" onclick="location.href='/cabinet?pool='+activePoolId">Scan the liquor cabinet</button>
+  <div id="home-stock-link" style="display:none"><button class="btn-next" style="width:100%;margin:12px 0 0" onclick="location.href='/cabinet?pool='+activePoolId">Scan the liquor cabinet</button>
+  <button class="btn-next" style="width:100%;margin:12px 0" onclick="location.href='/receive?pool='+activePoolId">Scan a case in</button></div>
   <div class="acct"><span>Signed in as <b id="acct-name"></b></span><button onclick="logout()">Sign out</button></div>
   <button class="logout-link" onclick="switchPool()" style="color:var(--blue)">Switch pool</button>
 </div>

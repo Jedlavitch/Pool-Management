@@ -55,7 +55,9 @@ resolves its own LAN IP and `.local` hostname so you don't have to look either o
 
 **Bar**
 - Stock counted in ounces, cans or bottles, with a low-stock warning
-- Staff photograph the liquor cabinet at `/cabinet` and the bottles go straight into stock, with one-tap undo. Needs an `ANTHROPIC_API_KEY` variable on the host
+- Staff photograph the liquor cabinet at `/cabinet` and the bottles go straight into stock, up to 10 photos at a time, with one-tap undo. Needs an `ANTHROPIC_API_KEY` variable on the host
+- Cases are received at `/receive` by barcode. New barcodes are looked up in Open Food Facts, then remembered
+- Drinks say what they pour by kind ("2 oz tequila"), show as sold out when the stock can't make one, and lower the count when they sell
 - Each drink lists what it uses, so every sale lowers the count by itself. Voiding an
   order puts it back only if nobody had started making it
 - Guests get a pass (`/mypass`). Once staff scan it, `/pass` opens photos, menu, events and information, all set under Management > Guest experience.

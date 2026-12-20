@@ -38,6 +38,10 @@ class Reader(BaseHTTPRequestHandler):
     """Stands in for Claude: answers with whatever the test put in `shelf`."""
     shelf, asked, wait = {}, [], 0
     def log_message(self, *a): pass
+    def do_GET(self):                        # and for the product list, when a barcode is looked up
+        Reader.asked.append(self.path)
+        out = json.dumps({'product': {'product_name': 'Cola Classic', 'brands': 'Acme,Other', 'quantity': '12 x 12 fl oz cans', 'categories_tags': ['en:sodas']} if '049000028904' in self.path else None}).encode()
+        self.send_response(200); self.send_header('Content-Length', str(len(out))); self.end_headers(); self.wfile.write(out)
     def do_POST(self):
         Reader.asked.append(json.loads(self.rfile.read(int(self.headers['Content-Length'])))); time.sleep(Reader.wait)
         out = json.dumps({'id': 'msg_1', 'type': 'message', 'role': 'assistant', 'model': 'claude-opus-5-5', 'stop_reason': 'end_turn', 'stop_sequence': None,
@@ -45,7 +49,7 @@ class Reader(BaseHTTPRequestHandler):
         self.send_response(200); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(out))); self.end_headers(); self.wfile.write(out)
 reader = ThreadingHTTPServer(('127.0.0.1', 0), Reader); threading.Thread(target=reader.serve_forever, daemon=True).start()
 
-srv = start(ANTHROPIC_API_KEY='test', ANTHROPIC_BASE_URL=f'http://127.0.0.1:{reader.server_port}')
+srv = start(ANTHROPIC_API_KEY='test', ANTHROPIC_BASE_URL=f'http://127.0.0.1:{reader.server_port}', PRODUCT_LOOKUP_URL=f'http://127.0.0.1:{reader.server_port}/')
 try:
     _, r, _ = call('/api/roster'); ok('volume is found without DATA_DIR', r['storage_warning'] == '', r)
     s, r, _ = call('/api/employee', {'name': 'Guard', 'role': 'Lifeguard', 'password': 'x'}); ok('first account must be a manager', s == 400, r)
@@ -55,7 +59,7 @@ try:
         ok(f'private file refused: {f}', call('/' + f, cookie=boss)[0] == 404)
     ok('front page is the home screen, not management', b'id="cards"' in call('/')[1])
     ok('management has its own address', b'page-title' in call('/maralavitchmanagement')[1])
-    for f in ('', 'bar', 'bar-stock', 'cabinet', 'order', 'maralavitchstaff', 'kds', 'tag-signs', 'pos-shared.js', 'jsQR.js', 'standalone.js', 'sw.js', 'manifest.json'):
+    for f in ('', 'bar', 'bar-stock', 'cabinet', 'receive', 'amount.js', 'order', 'maralavitchstaff', 'kds', 'tag-signs', 'pos-shared.js', 'jsQR.js', 'standalone.js', 'sw.js', 'manifest.json'):
         ok(f'page served: /{f}', call('/' + f)[0] == 200)
     req = urllib.request.Request(f'http://127.0.0.1:{PORT}/api/ip', headers={'Host': 'club.example.com', 'Cookie': boss})
     ok('links follow the address being used', json.loads(urllib.request.urlopen(req, timeout=10).read())['base_url'] == 'https://club.example.com')
@@ -266,7 +270,7 @@ print(oct(os.stat(os.path.join(server.DATA_DIR, '.vapid')).st_mode & 0o777))'''
             if r['state'] != 'reading': return s, r
             time.sleep(.05)
     ok('scanning needs bar staff', photo(who=None)[0] == 401 and photo(who=guard)[0] == 403)
-    ok('only photos are read', photo(photos=['aGVsbG8='])[0] == 400 and photo(photos=[])[0] == 400 and photo(photos=[jpg] * 7)[0] == 400)
+    ok('only photos are read', photo(photos=['aGVsbG8='])[0] == 400 and photo(photos=[])[0] == 400 and photo(photos=[jpg] * 11)[0] == 400)
     s, r = photo(bot("Tito's", 1, 0.4), bot('Vodka', 1, 0.5, match_id=vodka), bot('Odd one', 5, -2, sure=False, match_id=999)); sc = r['scan']
     ok('a photo fills in stock by itself', stock()["Tito's"] == 1.4 and stock()['Odd one'] == 1 and len(sc['rows']) == 3, (r, stock()))
     ok('a bottle counted in ounces stays in ounces', stock()['Vodka'] == 38, stock())
@@ -285,6 +289,23 @@ print(oct(os.stat(os.path.join(server.DATA_DIR, '.vapid')).st_mode & 0o777))'''
         if i['name'].lower() == 'aperol': call('/api/inventory/delete', {'id': i['id']}, boss)
     s, r = photo(problem='Too dark.'); ok('an empty photo changes nothing', r['scan']['problem'] == 'Too dark.' and not r['scan']['rows'] and stock() == before, r)
     Reader.wait = 1.5; s, r, _ = call('/api/inventory/scan', {'poolId': pid, 'photos': [jpg]}, boss); t0 = time.time(); call('/api/guest/leave', {'code': 'x'}); ok('the club carries on while a photo is read', time.time() - t0 < 1); Reader.wait = 0
+    # Cases in by barcode
+    upc = '049000028904'; look = lambda c=upc, who=boss: call(f'/api/inventory/barcode?poolId={pid}&code={c}', cookie=who)
+    ok('barcodes need bar staff', look(who=None)[0] == 401 and look(who=guard)[0] == 403)
+    ok('a misread barcode is refused', look('049000028905')[0] == 400)
+    s, r, _ = look(); ok('a new barcode is looked up', r['guess'] == {'name': 'Acme Cola Classic', 'each': 12, 'unit': 'can', 'kind': 'Mixer'} and not r['item'], r)
+    ok('only the number goes out', Reader.asked[-1].startswith('/049000028904.json?fields='), Reader.asked[-1])
+    ok('an unknown one is not guessed', look('012345678905')[1]['guess'] is None)
+    take = lambda who=boss, **k: call('/api/inventory/barcode', {'poolId': pid, 'code': upc, 'each': 12, 'cases': 2, **k}, who)
+    soda = menu(name='Canned soda', price=1, category='Drinks')
+    s, r, _ = take(name='Acme Cola Classic', unit='can', kind='Mixer', menuId=soda); acme = r['item']['id']
+    ok('two cases go in', r['added'] == 24 and stock()['Acme Cola Classic'] == 24, r)
+    n = len(Reader.asked); r = look('0' + upc)[1]; ok('next time it is known, however the scanner spells it', r['item']['id'] == acme and r['each'] == 12 and len(Reader.asked) == n, r)
+    take(invId=acme, cases=1); ok('another case adds to it', stock()['Acme Cola Classic'] == 36)
+    ok('silly numbers are refused', take(invId=acme, each=0)[0] == 400 and take(invId=acme, cases=1.5)[0] == 400 and take(invId=5)[0] == 404)
+    call('/api/inventory/adjust', {'id': acme, 'mode': 'count', 'amount': 0}, boss)
+    ok('a soda out of stock is sold out on the menu', next(m for m in call(f'/api/guest/menu?pool={pid}')[1]['menu'] if m['id'] == soda)['soldOut'])
+    call('/api/inventory/delete', {'id': acme}, boss); call('/api/menu/delete', {'id': soda}, boss)
     ok('nan refused', call('/api/inventory/adjust', {'id': can, 'mode': 'count', 'amount': 'nan'}, boss)[0] == 400)
 
     srv.kill(); srv.wait(); srv = start()
@@ -297,6 +318,29 @@ print(oct(os.stat(os.path.join(server.DATA_DIR, '.vapid')).st_mode & 0o777))'''
     s, x, _ = drink([{'menuId': lem['id'], 'qty': 1, 'choices': [1, 1]}]); ok('vodka in it does', s == 403, x)
     s, x, _ = drink([{'menuId': marg['id'], 'qty': 2, 'choices': [0, 1]}]); ok('an alcohol-free margarita does not', s == 200 and 'Alcohol-free' in x['order']['items'][0]['note'], x)
     ok('odd choices count as the default', drink([{'menuId': marg['id'], 'qty': 1, 'choices': [0, 99]}])[0] == 403 and drink([{'menuId': marg['id'], 'qty': 1, 'choices': 'x'}])[0] == 403)
+    # The menu follows the shelf. So far the only spirit in stock is vodka, 25.4 oz.
+    def now(): return {m['name']: m for m in call(f'/api/guest/menu?pool={pid}&station=bar')[1]['menu']}
+    alc = lambda m: next(o for o in m['options'] if o['name'] == 'Alcohol')['choices']
+    m = now(); ok('no gin, no gin and tonic', m['Gin & Tonic']['soldOut'] and m["Bee's Knees"]['soldOut'] and not m['Vodka Soda']['soldOut'], m['Gin & Tonic'])
+    ok('a margarita can still be alcohol-free', not m['Margarita']['soldOut'] and [bool(c.get('out')) for c in alc(m['Margarita'])] == [True, False], m['Margarita'])
+    ok('lemonade can have vodka but not rum', [bool(c.get('out')) for c in alc(m['House Lemonade'])] == [False, False, True] and not m['House Lemonade']['soldOut'], alc(m['House Lemonade']))
+    add = lambda name, **k: call('/api/inventory', {'poolId': pid, 'name': name, 'unit': 'bottle', 'qty': 1, **k}, boss)[1]['item']['id']
+    teq, sec = add('Patrón Silver', category='Tequila', size=750), add('Cointreau', category='Liqueur', size=750)
+    m = now(); ok('tequila and triple sec bring the margarita back', not alc(m['Margarita'])[0].get('out') and not m['Cucumber Margarita']['soldOut'], m['Margarita'])
+    s, x, _ = drink([{'menuId': marg['id'], 'qty': 2, 'choices': [0, 0]}], is21=True)
+    ok('a sale pours from the bottles', s == 200 and abs(stock()['Patrón Silver'] - (1 - 4 / 25.36)) < .01 and abs(stock()['Cointreau'] - (1 - 2 / 25.36)) < .01, stock())
+    call('/api/order/void', {'id': x['order']['id']}, boss); ok('and a cancelled one pours back', stock()['Patrón Silver'] == 1, stock())
+    s, x, _ = drink([{'menuId': marg['id'], 'qty': 1, 'choices': [0, 1]}]); ok('alcohol-free pours nothing', s == 200 and stock()['Patrón Silver'] == 1)
+    call('/api/inventory/adjust', {'id': teq, 'mode': 'count', 'amount': .2}, boss); two = add('Espolon tequila', qty=.1)
+    s, x, _ = drink([{'menuId': marg['id'], 'qty': 3, 'choices': [0, 0]}], is21=True); ok('one bottle runs into the next', s == 200 and stock()['Patrón Silver'] + stock()['Espolon tequila'] < .07, stock())
+    s, x, _ = drink([{'menuId': marg['id'], 'qty': 1, 'choices': [0, 0]}], is21=True); ok('then it is sold out', s == 409 and x['soldOut'] and 'Margarita' in x['error'], x)
+    r = call(f'/api/bar?poolId={pid}', cookie=boss)[1]; ok('the bar sees why', r['makes'][str(marg['id'])] == {'out': ['Tequila'], 'left': 0, 'dry': True} and r['makes'][str(m['Vodka Soda']['id'])]['left'] == 16, r['makes'])
+    follow = lambda on, who=boss: call('/api/bar/follow-stock', {'poolId': pid, 'on': on}, who)[0]
+    ok('only managers stop the menu following stock', follow(False, guard) == 403 and follow(False) == 200 and not now()['Gin & Tonic']['soldOut'] and drink([{'menuId': marg['id'], 'qty': 1}], is21=True)[0] == 200); follow(True)
+    call('/api/menu/update', {'id': marg['id'], 'recipe': [{'pour': 'Vodka', 'amount': 1}, {'pour': 'Moonshine', 'amount': 1}, {'invId': sec, 'amount': .1}]}, boss)
+    ok('a recipe can mix kinds and exact bottles', call(f'/api/bar?poolId={pid}', cookie=boss)[1]['makes'][str(marg['id'])]['left'] > 0)
+    for i in call(f'/api/bar?poolId={pid}', cookie=boss)[1]['inventory']: call('/api/inventory/delete', {'id': i['id']}, boss)
+    ok('before anything is counted, everything can be ordered', not any(x['soldOut'] for x in now().values()))
     call('/api/menu/delete', {'id': marg['id']}, boss); srv.kill(); srv.wait(); srv = start()
     ok('a drink the manager removes stays removed', 'Margarita' not in [m['name'] for m in call(f'/api/guest/menu?pool={pid}&station=bar')[1]['menu']])
     ok('still signed in after a restart', call('/api/me', cookie=boss)[0] == 200)

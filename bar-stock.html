@@ -65,20 +65,23 @@ header:has(~ main[hidden]) :is(button,a){display:none}
     <button role="tab" data-tab="stock">Stock</button><button role="tab" data-tab="drinks">Menu</button>
     <button role="tab" data-tab="log">History</button><button role="tab" data-tab="link">Customer link</button>
   </div>
-  <section id="t-stock"><div class="card" style="display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap"><div style="flex:1 1 240px"><h2 style="margin:0">Scan the liquor cabinet</h2><p class="mut">Take a photo and the bottles are counted for you.</p></div><a id="scan" href="/cabinet" style="display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border-radius:10px;background:var(--purple-deep);color:#fff;font-weight:600;text-decoration:none">Open the camera</a></div>
+  <section id="t-stock"><div class="card" style="display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap"><div style="flex:1 1 240px"><h2 style="margin:0">Scan the liquor cabinet</h2><p class="mut">Take photos of the shelves and the bottles are counted for you.</p></div><a id="scan" href="/cabinet" style="display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border-radius:10px;background:var(--purple-deep);color:#fff;font-weight:600;text-decoration:none">Open the camera</a></div>
+    <div class="card" style="display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap"><div style="flex:1 1 240px"><h2 style="margin:0">Scan a case in</h2><p class="mut">Got a delivery? Scan the barcode and the whole case is added.</p></div><a id="case" href="/receive" style="display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border-radius:10px;background:var(--purple-deep);color:#fff;font-weight:600;text-decoration:none">Scan a barcode</a></div>
     <div class="card"><div id="stock"></div></div>
     <form class="card" id="inv-form">
       <h2 id="inv-title">Add something to stock</h2>
       <div class="grid">
         <label>Name<input id="i-name" maxlength="60" placeholder="Tito's vodka"/></label>
-        <label>Counted in<input id="i-unit" list="units" maxlength="20" placeholder="oz"/><datalist id="units"><option>oz</option><option>can</option><option>bottle</option><option>each</option></datalist></label>
+        <label>Counted in<input id="i-unit" list="units" maxlength="20" placeholder="bottle"/><datalist id="units"><option>bottle</option><option>can</option><option>oz</option><option>each</option></datalist></label>
         <label id="i-qty-box">How many now<input id="i-qty" type="number" min="0" step="any" inputmode="decimal"/></label>
         <label>Warn me at<input id="i-low" type="number" min="0" step="any" inputmode="decimal"/></label>
+        <label>Kind<select id="i-kind"></select></label>
+        <label>Bottle size (ml)<input id="i-size" type="number" min="20" step="any" inputmode="numeric" placeholder="750"/></label>
         <label>Cost per unit ($)<input id="i-cost" type="number" min="0" step="0.01" inputmode="decimal"/></label>
         <button class="p">Save</button><button type="button" id="i-cancel" hidden>Cancel</button>
-      </div><p class="mut" style="margin-top:8px">For spirits, count in ounces: a 750 ml bottle is 25.4 oz, a 1 litre bottle is 33.8 oz.</p>
+      </div><p class="mut" style="margin-top:8px">Count spirits in bottles. The kind tells the menu which drinks it can make, and the size tells it how many.</p>
     </form></section>
-  <section id="t-drinks" hidden><div class="card"><div id="drinks"></div></div>
+  <section id="t-drinks" hidden><div class="card" style="display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap"><div style="flex:1 1 240px"><h2 style="margin:0">Menu follows the stock</h2><p class="mut" id="follow-say"></p></div><button id="follow" hidden></button></div><div class="card"><div id="drinks"></div></div>
     <form class="card" id="menu-form">
       <h2 id="m-title">Add a drink</h2>
       <div class="grid">
@@ -105,6 +108,7 @@ header:has(~ main[hidden]) :is(button,a){display:none}
 <dialog id="gate"><form id="gate-form"><h2>Sign in to the bar</h2><label for="g-who">Name</label><select id="g-who"></select>
   <label for="g-pw">Password</label><input id="g-pw" type="password" autocomplete="current-password"/><p class="err" id="g-e"></p><button class="p">Sign in</button></form></dialog>
 
+<script src="amount.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id), num = v => +(+v).toFixed(2);
@@ -150,8 +154,11 @@ function draw() {
   $('open').textContent = D.pool.bar_open ? 'Bar open. Tap to close' : 'Bar closed. Tap to open';
   $('food').hidden = !D.manager;
   $('food').textContent = D.pool.food_open ? 'Food on. Tap to turn off' : 'Food off. Tap to turn on';
-  $('scan').href = '/cabinet?pool=' + pid;
+  $('scan').href = '/cabinet?pool=' + pid; $('case').href = '/receive?pool=' + pid;
   $('dash').hidden = !D.manager;
+  if (!$('i-kind').options.length) $('i-kind').innerHTML = '<option value="">Choose…</option>' + D.kinds.map(k => `<option>${esc(k)}</option>`).join('');
+  $('follow').hidden = !D.manager; $('follow').textContent = D.pool.stock_menu ? 'On. Tap to turn off' : 'Off. Tap to turn on';
+  $('follow-say').textContent = D.pool.stock_menu ? "A drink shows as sold out when the stock can't make it, and comes back when you restock." : 'Guests can order every drink, whatever the stock says. Sales still lower the count.';
   $('inv-form').hidden = $('menu-form').hidden = !D.manager;
   document.querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', on); $('t-' + b.dataset.tab).hidden = !on; });
   const low = D.inventory.filter(i => i.qty <= (i.low || 0));
@@ -159,13 +166,14 @@ function draw() {
   $('stock').innerHTML = D.inventory.length ? [...D.inventory].sort((a, b) => a.name.localeCompare(b.name)).map(i => `<div class="row">
     <div class="nm"><b>${esc(i.name)}</b><br/><small>${[i.category, i.size ? i.size + ' ml' : ''].filter(Boolean).map(x => esc(x) + ' · ').join('')}Warn at ${num(i.low || 0)}${i.cost ? ` · worth $${(i.cost * Math.max(0, i.qty) / 100).toFixed(2)}` : ''}${i.qty < 0 ? ' · sold more than counted, please recount' : ''}</small></div>
     <div class="qty ${i.qty <= 0 ? 'out' : i.qty <= (i.low || 0) ? 'low' : ''}">${num(i.qty)} ${esc(i.unit)}</div>
-    <div class="act"><button data-a="receive" data-id="${i.id}">Received</button><button data-a="count" data-id="${i.id}">Count</button><button data-a="waste" data-id="${i.id}">Wasted</button>
+    <div class="act"><button class="p" data-a="count" data-id="${i.id}">Change amount</button><button data-a="receive" data-id="${i.id}">Received</button><button data-a="waste" data-id="${i.id}">Wasted</button>
     ${D.manager ? `<button data-a="edit" data-id="${i.id}">Edit</button><button class="del" data-a="delete" data-id="${i.id}">Delete</button>` : ''}</div></div>`).join('')
     : '<p class="mut">Nothing in stock yet. Scan the cabinet, or add a bottle by hand below.</p>';
+  const status = m => { const k = D.makes[m.id]; return !k ? '' : k.out.length ? `<br/><b style="color:var(--red)">${!D.pool.stock_menu ? 'Short' : k.dry ? 'Alcohol-free only' : 'Sold out'}: not enough ${esc(k.out.join(', ').toLowerCase())}</b>` : k.left === null ? '' : `<br/>Enough for about ${k.left >= 1000 ? '1,000+' : k.left}`; };
   const bar = D.menu.filter(m => m.station === 'bar'), inv = id => D.inventory.find(i => i.id === id) || {};
   const rest = D.menu.filter(m => m.station !== 'bar');
   $('drinks').innerHTML = (bar.length ? bar.map(m => `<div class="row"><div class="nm"><b>${esc(m.name)}</b> ${m.price ? '$' + (m.price / 100).toFixed(2) : m.noOrder ? '(no price yet)' : '$0.00'}${m.noOrder ? ' · not online' : ''}${m.active === false ? ' (hidden)' : ''}${m.alcohol ? ' · 21+' : ''}<br/>
-    <small>${(m.recipe || []).length ? 'Uses ' + m.recipe.map(r => `${num(r.amount)} ${esc(inv(r.invId).unit)} ${esc(inv(r.invId).name)}`).join(', ') : 'Not linked to stock, so sales won\'t lower any count'}</small></div>
+    <small>${(m.recipe || []).length ? 'Uses ' + m.recipe.map(r => r.pour ? `${num(r.amount)} oz ${esc(r.pour.toLowerCase())}` : `${num(r.amount)} ${esc(inv(r.invId).unit)} ${esc(inv(r.invId).name)}`).join(', ') : 'Not linked to stock, so it never sells out'}${status(m)}</small></div>
     ${D.manager ? `<div class="act"><button data-m="edit" data-id="${m.id}">Edit</button><button data-m="off" data-id="${m.id}">Move to snack bar</button></div>` : ''}</div>`).join('') : '<p class="mut">No drinks on the bar menu yet.</p>')
     + (D.manager && rest.length ? `<div class="row"><label class="nm" for="mv">Move an item here from the snack bar menu<select id="mv"><option value="">Choose…</option>${rest.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label></div>` : '');
   if ($('mv')) $('mv').onchange = e => e.target.value && save('/api/menu/update', { id: Number(e.target.value), station: 'bar' });
@@ -177,6 +185,7 @@ function draw() {
 document.querySelector('.tabs').onclick = e => { if (e.target.dataset.tab) { tab = e.target.dataset.tab; draw(); } };
 $('pool').onchange = e => { pid = Number(e.target.value); localStorage.setItem('pm_active_pool', pid); resetInv(); resetMenu(); load(); };
 $('open').onclick = () => D && save('/api/bar/open', { poolId: pid, open: !D.pool.bar_open });
+$('follow').onclick = () => D && save('/api/bar/follow-stock', { poolId: pid, on: !D.pool.stock_menu });
 $('food').onclick = () => D && save('/api/food/open', { poolId: pid, open: !D.pool.food_open });
 
 $('stock').onclick = e => {
@@ -184,12 +193,13 @@ $('stock').onclick = e => {
   if (!a || !i) return;
   if (a === 'delete') { if (confirm(`Delete ${i.name} from stock?`)) save('/api/inventory/delete', { id: i.id }); return; }
   if (a === 'edit') {
-    editInv = i.id; $('i-name').value = i.name; $('i-unit').value = i.unit; $('i-low').value = i.low || ''; $('i-cost').value = i.cost ? (i.cost / 100).toFixed(2) : '';
+    editInv = i.id; $('i-name').value = i.name; $('i-unit').value = i.unit; $('i-kind').value = i.category || ''; $('i-size').value = i.size || ''; $('i-low').value = i.low || ''; $('i-cost').value = i.cost ? (i.cost / 100).toFixed(2) : '';
     $('i-qty-box').hidden = true; $('i-cancel').hidden = false; $('inv-title').textContent = 'Edit ' + i.name; $('inv-form').scrollIntoView(); return;
   }
+  if (a === 'count') { askAmount(i).then(q => { if (q !== null && q !== i.qty) save('/api/inventory/adjust', { id: i.id, mode: 'count', amount: q }); }); return; }
   adj = { id: i.id, mode: a };
-  $('adj-t').textContent = { receive: 'Received: ', count: 'Count: ', waste: 'Wasted: ' }[a] + i.name;
-  $('adj-l').textContent = a === 'count' ? `How many ${i.unit} are there now?` : `How many ${i.unit}?`;
+  $('adj-t').textContent = { receive: 'Received: ', waste: 'Wasted: ' }[a] + i.name;
+  $('adj-l').textContent = `How many ${i.unit}?`;
   $('adj-n').value = ''; $('adj-note').value = ''; $('adj-e').textContent = ''; $('adj').showModal();
 };
 $('adj-x').onclick = () => $('adj').close();
@@ -202,13 +212,12 @@ function resetInv() { editInv = null; $('inv-form').reset(); $('i-qty-box').hidd
 $('i-cancel').onclick = resetInv;
 $('inv-form').onsubmit = async e => {
   e.preventDefault();
-  if (await save('/api/inventory', { id: editInv, poolId: pid, name: $('i-name').value, unit: $('i-unit').value, qty: $('i-qty').value, low: $('i-low').value, cost: $('i-cost').value })) resetInv();
+  if (await save('/api/inventory', { id: editInv, poolId: pid, name: $('i-name').value, unit: $('i-unit').value, qty: $('i-qty').value, low: $('i-low').value, cost: $('i-cost').value, category: $('i-kind').value, size: $('i-size').value })) resetInv();
 };
 
 function addIng(r) {
-  if (!D.inventory.length) return alert('Add something on the Stock tab first.');
   const d = document.createElement('div'); d.className = 'row ing';
-  d.innerHTML = `<input type="number" min="0" step="any" inputmode="decimal" style="width:100px" aria-label="Amount" value="${r ? r.amount : ''}"/><select class="nm" aria-label="Stock item">${D.inventory.map(i => `<option value="${i.id}" ${r && r.invId === i.id ? 'selected' : ''}>${esc(i.unit)} of ${esc(i.name)}</option>`).join('')}</select><button type="button" class="del">Remove</button>`;
+  d.innerHTML = `<input type="number" min="0" step="any" inputmode="decimal" style="width:100px" aria-label="Amount" value="${r ? r.amount : ''}"/><select class="nm" aria-label="What it uses"><optgroup label="Any bottle of">${D.pours.map(p => `<option value="${esc(p)}" ${r && r.pour === p ? 'selected' : ''}>oz of any ${esc(p.toLowerCase())}</option>`).join('')}</optgroup>${D.inventory.length ? `<optgroup label="One exact item">${D.inventory.map(i => `<option value="${i.id}" ${r && r.invId === i.id ? 'selected' : ''}>${esc(i.unit)} of ${esc(i.name)}</option>`).join('')}</optgroup>` : ''}</select><button type="button" class="del">Remove</button>`;
   d.querySelector('button').onclick = () => d.remove(); $('recipe').append(d);
 }
 $('r-add').onclick = () => addIng();
@@ -225,14 +234,14 @@ $('drinks').onclick = e => {
 $('menu-form').onsubmit = async e => {
   e.preventDefault();
   if (!$('m-name').value.trim()) return alert('Give it a name.');
-  if ($('m-ord').checked && !Number($('m-price').value) && !confirm('There is no price, so this will be free. Save anyway?')) return;
-  const recipe = [...document.querySelectorAll('.ing')].map(d => ({ invId: Number(d.querySelector('select').value), amount: d.querySelector('input').value }));
+  if ($('m-ord').checked && $('m-price').value === '' && !confirm('There is no price, so this will be free. Save anyway?')) return;
+  const recipe = [...document.querySelectorAll('.ing')].map(d => { const v = d.querySelector('select').value; return { ...(D.pours.includes(v) ? { pour: v } : { invId: Number(v) }), amount: d.querySelector('input').value }; });
   if (recipe.some(r => !(Number(r.amount) > 0))) return alert('Enter how much of each ingredient it uses.');
   const body = { name: $('m-name').value, price: $('m-price').value, desc: $('m-desc').value, noOrder: !$('m-ord').checked, category: $('m-cat').value || 'Drinks', alcohol: $('m-alc').checked, active: $('m-act').checked, station: 'bar', recipe };
   if (await save(editMenu ? '/api/menu/update' : '/api/menu', editMenu ? { id: editMenu, ...body } : { poolId: pid, ...body })) resetMenu();
 };
 load();
-setInterval(() => { if (!document.hidden && !$('gate').open && !$('adj').open && !(document.activeElement && document.activeElement.id === 'mv')) load(); }, 15000);
+setInterval(() => { if (!document.hidden && !document.querySelector('dialog[open]') && !(document.activeElement && document.activeElement.id === 'mv')) load(); }, 15000);
 $('out').onclick = async () => {
   try { await fetch('/api/logout', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}); }
   catch (e) { return alert("Couldn't reach the server, so you are still signed in. Please try again."); }

@@ -23,17 +23,21 @@ button,input{font:inherit;color:inherit}
 #start svg{display:block;width:100%;max-width:420px;margin:22px auto}
 #start .main{margin-top:24px}
 #tips{margin:22px 0 0;padding-left:1.2em;color:var(--quiet)}#tips li{margin-top:6px}
-#shots,#shots2{display:flex;gap:10px;overflow-x:auto;margin:20px -20px 0;padding:0 20px}
-:is(#shots,#shots2) div{position:relative;flex:none;height:280px;border-radius:16px;overflow:hidden}
-:is(#shots,#shots2) img{display:block;height:100%}
+#shots,#shots2,#shots0{display:flex;gap:10px;overflow-x:auto;margin:20px -20px 0;padding:0 20px}
+:is(#shots,#shots2,#shots0) div{position:relative;flex:none;height:280px;border-radius:16px;overflow:hidden}
+:is(#shots,#shots2,#shots0) img{display:block;height:100%}
+#shots0{margin-bottom:8px}#shots0 div{height:210px}
+#shots0 button{position:absolute;top:6px;right:6px;width:44px;height:44px;border:0;border-radius:50%;background:rgba(51,32,46,.82);color:#fff;font-size:1.4rem;line-height:1;cursor:pointer}
+#menu-now{margin-top:30px;padding:16px;border-radius:14px;background:#fff;border:1px solid var(--edge)}#menu-now h2{margin:0 0 4px}#menu-now ul{margin:8px 0 0;padding-left:1.2em}
 #shots2 div{height:110px;border-radius:12px}
 #busy #shots div::after{content:"";position:absolute;inset:0 0 auto;height:26%;background:linear-gradient(transparent,rgba(255,160,1,.55));border-bottom:3px solid var(--amber);animation:sweep 2.4s ease-in-out infinite alternate}
 @keyframes sweep{from{transform:translateY(-100%)}to{transform:translateY(290%)}}
 .note{margin-top:18px;padding:14px 16px;border-radius:14px;background:#ffe9bd}
-.row{display:grid;grid-template-columns:1fr auto;gap:4px 14px;align-items:center;padding:14px 0;border-bottom:1px solid var(--edge)}
+.row{display:grid;grid-template-columns:1fr auto;gap:4px 14px;align-items:center;padding:14px 0;border-bottom:1px solid var(--edge);padding-bottom:6px}
 .row .nm{grid-column:1/-1;width:calc(100% + 11px);min-height:44px;padding:6px 10px;margin-left:-11px;border:1px solid transparent;border-radius:10px;background:none;font-weight:600;text-overflow:ellipsis}
 .row .nm:hover{border-color:var(--edge)}.row .nm:focus{border-color:var(--purple);background:#fff;outline:0}
 .row .d{grid-row:2;display:flex;min-width:0;flex-wrap:wrap;align-items:center;gap:2px 12px;color:var(--quiet);font-size:.95rem}
+.row .links{grid-column:1/-1;display:flex;gap:24px}
 .row .d b{color:var(--red);font-weight:600}
 .levels{display:flex;gap:4px;align-items:flex-end}.levels i{display:block;width:11px;height:26px;border-radius:4px 4px 3px 3px;border:1.5px solid var(--purple-deep);background:linear-gradient(var(--orange),var(--orange)) bottom/100% var(--f) no-repeat #fff}
 .text{min-height:44px;padding:0;border:0;background:none;color:var(--purple-deep);text-decoration:underline;cursor:pointer}
@@ -53,7 +57,7 @@ button,input{font:inherit;color:inherit}
 <main>
   <section id="start">
     <h1>Scan the liquor cabinet</h1>
-    <p class="quiet" style="margin-top:8px">Take a photo. Every bottle is named, counted and put into stock for you.</p>
+    <p class="quiet" style="margin-top:8px">Take a photo of each shelf. Every bottle is named, counted and put into stock for you.</p>
     <svg viewBox="0 0 420 190" aria-hidden="true"><g stroke="#6f2b60" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
       <path d="M52 168V88q0-12 10-18V30h22v40q10 6 10 18v80Z" fill="#fff8ed"/><path d="M55 118h36v47H55Z" fill="#ffa001" stroke="none"/><path d="M52 168V88q0-12 10-18V30h22v40q10 6 10 18v80Z" fill="none"/>
       <path d="M134 168V76l14-18V24h20v34l14 18v92Z" fill="#fff8ed"/><path d="M137 92h42v73h-42Z" fill="#fe610b" stroke="none"/><path d="M134 168V76l14-18V24h20v34l14 18v92Z" fill="none"/>
@@ -62,11 +66,20 @@ button,input{font:inherit;color:inherit}
       <path d="M14 171H406" stroke-width="9"/></g></svg>
     <label class="main" for="cam" role="button" tabindex="0">Take a photo</label>
     <label class="side" for="pick" role="button" tabindex="0">Choose photos</label>
-    <ul id="tips"><li>Turn the labels forward and switch the light on.</li><li>One or two shelves per photo reads best. You can add more photos after.</li><li>Photos are sent to Claude, an AI service, to be read. This site doesn't keep them.</li></ul>
+    <ul id="tips"><li>Turn the labels forward and switch the light on.</li><li>One or two shelves per photo reads best. Take up to 10, then send them together.</li><li>Photos are sent to Claude, an AI service, to be read. This site doesn't keep them.</li></ul>
+  </section>
+
+  <section id="tray" hidden>
+    <h1 id="t-n" tabindex="-1"></h1><p class="quiet" style="margin-top:8px">Add a photo of each shelf, then read them all at once.</p>
+    <div id="shots0"></div>
+    <label class="side" for="cam" role="button" tabindex="0" data-more>Take another photo</label>
+    <label class="side" for="pick" role="button" tabindex="0" data-more>Choose more photos</label>
+    <button class="main" id="read" style="margin-top:24px"></button>
+    <button class="side" id="t-back">Cancel</button>
   </section>
 
   <section id="busy" hidden>
-    <h1>Reading the shelf</h1><p class="quiet" style="margin-top:8px" role="status">This can take up to a minute or two.</p>
+    <h1 id="b-t"></h1><p class="quiet" style="margin-top:8px" role="status">This can take up to a minute or two.</p>
     <div id="shots"></div>
   </section>
 
@@ -77,19 +90,21 @@ button,input{font:inherit;color:inherit}
     <p class="note" id="problem" hidden></p>
     <div id="rows"></div>
     <div id="missing" hidden><h2>In stock, but not in your photo</h2><p class="quiet">These were left alone. Mark any that are finished.</p><div id="gone"></div></div>
-    <div id="after"><label class="main" for="cam" role="button" tabindex="0" id="more">Add another photo</label>
+    <div id="menu-now" hidden></div>
+    <div id="after"><label class="main" for="cam" role="button" tabindex="0" id="more">Add more photos</label>
       <a class="side" id="stock" href="/bar-stock">Done</a>
       <button class="side" id="undo">Undo this scan</button></div>
   </section>
   <p id="say" role="alert"></p>
 </main>
+<script src="amount.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let pool = Number(new URLSearchParams(location.search).get('pool') || localStorage.getItem('pm_active_pool')) || 0;
-let photos = [], scan = null;
-const MAX = 6, num = v => +(+v).toFixed(2), say = t => { $('say').textContent = t || ''; };
-const show = id => ['start', 'busy', 'result'].forEach(x => { $(x).hidden = x !== id; });
+let photos = [], read = 0, scan = null;       // the first `read` photos are already in the scan
+const MAX = 10, num = v => +(+v).toFixed(2), say = t => { $('say').textContent = t || ''; };
+const show = id => ['start', 'tray', 'busy', 'result'].forEach(x => { $(x).hidden = x !== id; });
 const oops = e => say(e.person || "Can't reach the server. Check your connection and try again.");
 
 async function call(path, body) {
@@ -109,7 +124,7 @@ function shrink(file) {
       const k = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
       c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url); yes(c.toDataURL('image/jpeg', .86));
+      URL.revokeObjectURL(url); yes(c.toDataURL('image/jpeg', .82));
     };
     img.src = url;
   });
@@ -119,18 +134,37 @@ const strip = () => photos.map((p, i) => `<div><img src="${p}" alt="Photo ${i + 
 $('cam').onchange = $('pick').onchange = async e => {
   const files = [...e.target.files]; e.target.value = ''; say('');
   if (!files.length) return;
-  if (photos.length + files.length > MAX) return say(`One scan takes up to ${MAX} photos. Finish this one, then start another.`);
-  const had = photos.length;
+  const room = MAX - photos.length, over = files.length > room;
+  let bad = null;
+  for (const f of files.slice(0, room)) { try { photos.push(await shrink(f)); } catch (x) { bad = x; } }
+  if (photos.length > read) tray();
+  if (bad) oops(bad); else if (over) say(`One scan takes up to ${MAX} photos, so the extra ones were left out.`);
+};
+/* Photos wait here until they are all taken, then go together. */
+function tray() {
+  if (photos.length <= read) return leave();
+  show('tray');
+  $('t-n').textContent = `${photos.length} photo${photos.length === 1 ? '' : 's'} ready`;
+  $('shots0').innerHTML = photos.map((p, i) => `<div><img src="${p}" alt="Photo ${i + 1}"/>${i < read ? '' : `<button data-drop="${i}" aria-label="Remove photo ${i + 1}">×</button>`}</div>`).join('');
+  $('shots0').scrollLeft = 1e6;
+  $('read').textContent = photos.length === 1 ? 'Read this photo' : `Read all ${photos.length} photos`;
+  document.querySelectorAll('[data-more]').forEach(x => { x.hidden = photos.length >= MAX; });
+}
+function leave() { photos.length = read; say(''); scan ? draw() : show('start'); window.scrollTo(0, 0); }
+$('t-back').onclick = leave;
+$('shots0').onclick = e => { if (e.target.dataset.drop) { photos.splice(Number(e.target.dataset.drop), 1); say(''); tray(); } };
+$('read').onclick = async () => {
+  say(''); show('busy'); $('b-t').textContent = photos.length === 1 ? 'Reading the shelf' : `Reading ${photos.length} photos`;
+  $('shots').innerHTML = strip(); window.scrollTo(0, 0);
   try {
-    for (const f of files) photos.push(await shrink(f));
-    show('busy'); $('shots').innerHTML = strip(); window.scrollTo(0, 0);
+    if (photos.reduce((n, p) => n + p.length, 0) > 24e6) throw Object.assign(new Error(), { person: 'Those photos are too big to send together. Remove a couple and try again.' });
     const { job } = await call('/api/inventory/scan', { poolId: pool, photos, scanId: scan && scan.id });
-    scan = await wait(job); draw(true);
-  } catch (x) { photos.length = had; show(scan ? 'result' : 'start'); oops(x); $('say').scrollIntoView({ block: 'center' }); }
+    scan = await wait(job); read = photos.length; draw(true);
+  } catch (x) { tray(); oops(x); $('say').scrollIntoView({ block: 'center' }); }
 };
 async function wait(job) {
   // The phone may lock or lose signal meanwhile, so a few misses are fine.
-  for (let miss = 0, t = Date.now(); Date.now() - t < 600000;) {
+  for (let miss = 0, t = Date.now(); Date.now() - t < 900000;) {
     await new Promise(r => setTimeout(r, 1500));
     let r; try { r = await call('/api/inventory/scan?job=' + job); miss = 0; } catch (x) { if (x.person || ++miss > 20) throw x; continue; }
     if (r.state === 'done') return r.scan;
@@ -139,10 +173,25 @@ async function wait(job) {
   throw Object.assign(new Error(), { person: 'That took too long. Check the stock list, then try again if nothing was added.' });
 }
 
+/* One mark per bottle. Once somebody corrects the amount, the marks follow it. */
+function bars(r) {
+  const l = r.levels || [], q = r.qty;
+  if (!/^(bottle|can|carton)$/.test(r.unit) || Math.abs(l.reduce((a, b) => a + b, 0) - q) < .06) return l;
+  const n = Math.floor(q + .04), part = Math.round((q - n) * 10) / 10;
+  return [...Array(Math.min(n, 400)).fill(1), ...(part > 0 ? [part] : [])];
+}
+async function drinks() {
+  let b; try { b = await call('/api/bar?poolId=' + pool); } catch (e) { return; }
+  const on = b.menu.filter(m => b.makes[m.id] && m.active !== false), out = on.filter(m => b.makes[m.id].out.length);
+  $('menu-now').hidden = !on.length || !b.pool.stock_menu;
+  $('menu-now').innerHTML = '<h2>On the drinks menu now</h2>' + (out.length
+    ? `<p class="quiet">Guests can't order these until there is more in stock:</p><ul>${out.map(m => `<li>${esc(m.name)}: not enough ${esc(b.makes[m.id].out.join(' or ').toLowerCase())}${b.makes[m.id].dry ? ', so alcohol-free only' : ''}</li>`).join('')}</ul>`
+    : '<p class="quiet">Every drink can be made from what is in stock.</p>');
+}
 function draw(fresh) {
   show('result');
   const rows = scan.rows, sum = {};
-  rows.forEach(r => { const k = /^(can|carton)$/.test(r.unit) ? r.unit : 'bottle'; sum[k] = (sum[k] || 0) + (r.levels || []).length; });
+  rows.forEach(r => { const k = /^(can|carton)$/.test(r.unit) ? r.unit : 'bottle'; sum[k] = (sum[k] || 0) + bars(r).length; });
   const parts = Object.entries(sum).map(([k, n]) => `${n} ${k}${n === 1 ? '' : 's'}`);
   $('total').textContent = rows.length ? `${parts.join(' and ')} counted` : 'No bottles found';
   const check = rows.filter(r => !r.sure).length, fresh_ = rows.filter(r => r.new).length;
@@ -154,11 +203,11 @@ function draw(fresh) {
   $('rows').innerHTML = kinds.map(k => `<h2>${esc(k)}</h2>` + rows.filter(r => (r.kind || 'Other') === k).sort((a, b) => a.sure - b.sure || a.name.localeCompare(b.name)).map(r => `<div class="row" data-id="${Number(r.invId)}">
     <input class="nm" value="${esc(r.name)}" maxlength="60" aria-label="Name"/>
     <div class="count"><button data-step="-1" aria-label="One less ${esc(r.name)}">−</button><input type="number" min="0" step="any" inputmode="decimal" value="${num(r.qty)}" aria-label="How many ${esc(r.unit)}"/><button data-step="1" aria-label="One more ${esc(r.name)}">+</button></div>
-    <div class="d">${r.sure ? '' : '<b>Check this one</b>'}<span class="levels" aria-hidden="true">${(r.levels || []).slice(0, 12).map(l => `<i style="--f:${Math.round(l * 100)}%"></i>`).join('')}</span><span>${[r.size ? (r.size >= 1000 ? num(r.size / 1000) + ' L' : r.size + ' ml') : '', /^(bottle|can|carton)$/.test(r.unit) ? '' : 'counted in ' + esc(r.unit), r.levelSeen === false ? "couldn't see how full" : ''].filter(Boolean).join(', ')}</span><button class="text" data-remove>Remove</button></div></div>`).join('')).join('');
+    <div class="d">${r.sure ? '' : '<b>Check this one</b>'}<span class="levels" aria-hidden="true">${bars(r).slice(0, 12).map(l => `<i style="--f:${Math.round(l * 100)}%"></i>`).join('')}</span><span>${[r.size ? (r.size >= 1000 ? num(r.size / 1000) + ' L' : r.size + ' ml') : '', /^(bottle|can|carton)$/.test(r.unit) ? '' : 'counted in ' + esc(r.unit), r.levelSeen === false ? "couldn't see how full" : ''].filter(Boolean).join(', ')}</span></div><div class="links"><button class="text" data-amount>Change amount</button><button class="text" data-remove>Remove</button></div></div>`).join('')).join('');
   $('missing').hidden = !rows.length || !scan.missing.length;
   $('gone').innerHTML = scan.missing.map(m => `<div class="gone"><span>${esc(m.name)}<br/><span class="quiet">${num(m.qty)} ${esc(m.unit)}</span></span><button class="text" data-gone="${Number(m.id)}">All gone</button></div>`).join('');
   $('undo').hidden = !rows.length;
-  $('more').hidden = photos.length >= MAX;
+  $('more').hidden = photos.length >= MAX; drinks();
   if (fresh) { window.scrollTo(0, 0); $('total').focus({ preventScroll: true }); }
 }
 async function fix(id, change) {
@@ -170,6 +219,7 @@ $('rows').onclick = e => {
   const row = e.target.closest('.row'); if (!row) return;
   const id = Number(row.dataset.id), r = scan.rows.find(x => x.invId === id);
   if ('remove' in e.target.dataset) return fix(id, { remove: true });
+  if ('amount' in e.target.dataset) return askAmount(r).then(qty => { if (qty !== null) fix(id, { qty }); });
   if (e.target.dataset.step) fix(id, { qty: Math.max(0, num(r.qty + Number(e.target.dataset.step))) });
 };
 $('rows').onchange = e => {
@@ -182,7 +232,7 @@ $('gone').onclick = async e => {
 };
 $('undo').onclick = async () => {
   if (!confirm('Put stock back to how it was before this scan?')) return;
-  try { await call('/api/inventory/scan/undo', { scanId: scan.id }); scan = null; photos = []; show('start'); say(''); window.scrollTo(0, 0); } catch (x) { oops(x); }
+  try { await call('/api/inventory/scan/undo', { scanId: scan.id }); scan = null; photos = []; read = 0; show('start'); say(''); window.scrollTo(0, 0); } catch (x) { oops(x); }
 };
 document.querySelectorAll('label[role=button]').forEach(l => l.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $(l.htmlFor).click(); } });
 
