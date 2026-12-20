@@ -47,6 +47,18 @@ dialog label{display:block;margin:10px 0 4px;font-weight:600;font-size:.9rem}
 :root{--ink:#33202e}.warn{background:#ffe9bd;color:var(--ink)}input,select{border-color:var(--field)}input[type=checkbox]{accent-color:var(--purple)}body{font-size:16px}
 :root{--page:#faf8f6}header{background:#fff;color:var(--ink);border-top:3px solid var(--purple);border-bottom:1px solid var(--edge);padding-bottom:12px}header a{color:var(--purple-deep)}header h1{font-size:1.2rem;font-weight:600}header .logo{display:none}
 header:has(~ main[hidden]) :is(button,a){display:none}
+.in-app header{border:0;background:none;padding:14px 16px 0}.in-app header :is(h1,#pool,#screen,#dash,#out){display:none!important}.in-app main{padding-top:12px}
+.scan{display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap}.scan div{flex:1 1 240px}.card.scan h2{margin:0}
+.scan a{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;border-radius:10px;background:var(--purple-deep);color:#fff;font-weight:600;text-decoration:none;text-align:center}
+.in-app header{display:grid;grid-template-columns:1fr 1fr;gap:8px}.in-app header button{padding:8px 6px;font-size:.92rem}
+.in-app .scans{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}.in-app .scan{display:block;padding:0;margin:0;border:0;background:none}.in-app .scan div{display:none}.in-app .scan a{width:100%;min-height:54px;padding:6px 10px}
+.in-app .tabs{display:grid;grid-template-columns:repeat(4,auto)}.in-app .tabs button{padding:8px 4px;font-size:.92rem}
+#stock h3{font-size:1.05rem;font-weight:700;margin:22px 0 0}#stock h3:first-child{margin-top:0}
+#find{margin-bottom:14px}
+.it{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--edge);flex-wrap:wrap}.it .nm{flex:1 1 0;min-width:0;overflow-wrap:anywhere}.it small{color:var(--mut);font-size:.87rem;display:block}
+.it .amtb{min-height:48px;min-width:92px;font-weight:600;font-variant-numeric:tabular-nums}.it .amtb.low{color:var(--amb)}.it .amtb.out{color:var(--red)}
+.it .more{min-height:48px;padding:0 10px;border:0;background:none;color:var(--purple-deep);text-decoration:underline}
+.it .act{width:100%;padding-bottom:8px}.it .used{width:100%}
 </style>
 </head>
 <body>
@@ -65,9 +77,10 @@ header:has(~ main[hidden]) :is(button,a){display:none}
     <button role="tab" data-tab="stock">Stock</button><button role="tab" data-tab="drinks">Menu</button>
     <button role="tab" data-tab="log">History</button><button role="tab" data-tab="link">Customer link</button>
   </div>
-  <section id="t-stock"><div class="card" style="display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap"><div style="flex:1 1 240px"><h2 style="margin:0">Scan the liquor cabinet</h2><p class="mut">Take photos of the shelves and the bottles are counted for you.</p></div><a id="scan" href="/cabinet" style="display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border-radius:10px;background:var(--purple-deep);color:#fff;font-weight:600;text-decoration:none">Open the camera</a></div>
-    <div class="card" style="display:flex;gap:12px 20px;align-items:center;flex-wrap:wrap"><div style="flex:1 1 240px"><h2 style="margin:0">Scan a case in</h2><p class="mut">Got a delivery? Scan the barcode and the whole case is added.</p></div><a id="case" href="/receive" style="display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border-radius:10px;background:var(--purple-deep);color:#fff;font-weight:600;text-decoration:none">Scan a barcode</a></div>
-    <div class="card"><div id="stock"></div></div>
+  <section id="t-stock"><div class="scans">
+    <div class="card scan"><div><h2>Scan the liquor cabinet</h2><p class="mut">Take photos of the shelves and the bottles are counted for you.</p></div><a id="scan" href="/cabinet">Scan the cabinet</a></div>
+    <div class="card scan"><div><h2>Scan a case in</h2><p class="mut">Got a delivery? Scan the barcode and the whole case is added.</p></div><a id="case" href="/receive">Scan a barcode</a></div></div>
+    <div class="card"><input id="find" type="search" placeholder="Find a bottle" aria-label="Find in stock" hidden/><div id="stock"></div></div>
     <form class="card" id="inv-form">
       <h2 id="inv-title">Add something to stock</h2>
       <div class="grid">
@@ -114,7 +127,12 @@ header:has(~ main[hidden]) :is(button,a){display:none}
 const $ = id => document.getElementById(id), num = v => +(+v).toFixed(2);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ROLES = ['Pool Owner', 'Owner', 'Manager', 'Staffer', 'Bartender', 'Cashier'];
-let D = null, pid = Number(localStorage.getItem('pm_active_pool')) || 0, tab = 'stock', editInv = null, editMenu = null, adj = null;
+const inApp = window.parent !== window && location.origin === window.parent.location.origin;
+if (inApp) document.documentElement.classList.add('in-app');
+const opened = new Set();
+let away = false;
+addEventListener('app-hide', () => { away = true; }); addEventListener('app-show', () => { away = false; load(); });
+let D = null, pid = Number(new URLSearchParams(location.search).get('pool') || localStorage.getItem('pm_active_pool')) || 0, tab = 'stock', editInv = null, editMenu = null, adj = null;
 
 async function call(path, body) {
   const r = await fetch(path, body ? { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) } : undefined);
@@ -127,6 +145,7 @@ async function save(path, body) {
   await load(); return r;
 }
 async function signIn() {
+  if (inApp) return window.parent.location.reload();      // the staff app does the asking
   if ($('gate').open) return;
   const r = await (await fetch('/api/roster')).json();
   $('g-who').innerHTML = (r.admin_available ? '<option value="admin">Administrator</option>' : '') + r.employees.filter(e => ROLES.includes(e.role)).map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
@@ -147,6 +166,21 @@ async function load() {
   if (!r.ok) { $('main').hidden = false; $('main').innerHTML = `<p class="warn">${esc(r.error)}</p>`; return; }
   D = r; pid = r.pool.id; draw();
 }
+const many = (n, u) => `${num(n)} ${u}${/^(bottle|can|carton)$/.test(u) && num(n) !== 1 ? 's' : ''}`;
+function drawStock() {
+  const q = $('find').value.trim().toLowerCase(), all = [...D.inventory].sort((a, b) => a.name.localeCompare(b.name));
+  $('find').hidden = all.length < 8;
+  const rows = all.filter(i => !q || `${i.name} ${i.category || ''}`.toLowerCase().includes(q)), kind = i => i.category || 'Other';
+  const usedIn = i => D.menu.filter(m => m.active !== false && (m.recipe || []).some(r => r.pour ? r.pour === i.pour : r.invId === i.id)).map(m => m.name);
+  const row = i => { const on = opened.has(i.id), used = usedIn(i); return `<div class="it">
+    <div class="nm"><b>${esc(i.name)}</b><small>${[i.size ? (i.size >= 1000 ? num(i.size / 1000) + ' L' : i.size + ' ml') : '', i.low ? 'warns at ' + num(i.low) : '', i.qty < 0 ? 'sold more than counted, please recount' : ''].filter(Boolean).map(esc).join(', ')}</small></div>
+    <button class="amtb ${i.qty <= 0 ? 'out' : i.qty <= (i.low || 0) ? 'low' : ''}" data-a="count" data-id="${i.id}" aria-label="Change amount of ${esc(i.name)}, now ${esc(many(i.qty, i.unit))}">${esc(many(i.qty, i.unit))}</button>
+    <button class="more" data-more="${i.id}" aria-expanded="${on}" aria-label="More for ${esc(i.name)}">${on ? 'Less' : 'More'}</button>
+    ${on ? `${used.length ? `<small class="used">Used in ${esc(used.join(', '))}</small>` : ''}${i.cost ? `<small class="used">Worth $${(i.cost * Math.max(0, i.qty) / 100).toFixed(2)}</small>` : ''}<div class="act"><button data-a="receive" data-id="${i.id}">Received</button><button data-a="waste" data-id="${i.id}">Wasted</button>${D.manager ? `<button data-a="edit" data-id="${i.id}">Edit</button><button class="del" data-a="delete" data-id="${i.id}">Delete</button>` : ''}</div>` : ''}</div>`; };
+  $('stock').innerHTML = !all.length ? '<p class="mut">Nothing in stock yet. Scan the cabinet, or add a bottle by hand below.</p>'
+    : !rows.length ? '<p class="mut">Nothing in stock by that name.</p>'
+    : [...new Set(rows.map(kind))].sort().map(k => `<h3>${esc(k)}</h3>` + rows.filter(i => kind(i) === k).map(row).join('')).join('');
+}
 function draw() {
   $('main').hidden = false;
   $('pool').hidden = D.pools.length < 2;
@@ -163,22 +197,18 @@ function draw() {
   document.querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', on); $('t-' + b.dataset.tab).hidden = !on; });
   const low = D.inventory.filter(i => i.qty <= (i.low || 0));
   $('low').innerHTML = low.length ? `<div class="warn"><b>Running low:</b> ${low.map(i => `${esc(i.name)} (${num(i.qty)} ${esc(i.unit)})`).join(', ')}</div>` : '';
-  $('stock').innerHTML = D.inventory.length ? [...D.inventory].sort((a, b) => a.name.localeCompare(b.name)).map(i => `<div class="row">
-    <div class="nm"><b>${esc(i.name)}</b><br/><small>${[i.category, i.size ? i.size + ' ml' : ''].filter(Boolean).map(x => esc(x) + ' · ').join('')}Warn at ${num(i.low || 0)}${i.cost ? ` · worth $${(i.cost * Math.max(0, i.qty) / 100).toFixed(2)}` : ''}${i.qty < 0 ? ' · sold more than counted, please recount' : ''}</small></div>
-    <div class="qty ${i.qty <= 0 ? 'out' : i.qty <= (i.low || 0) ? 'low' : ''}">${num(i.qty)} ${esc(i.unit)}</div>
-    <div class="act"><button class="p" data-a="count" data-id="${i.id}">Change amount</button><button data-a="receive" data-id="${i.id}">Received</button><button data-a="waste" data-id="${i.id}">Wasted</button>
-    ${D.manager ? `<button data-a="edit" data-id="${i.id}">Edit</button><button class="del" data-a="delete" data-id="${i.id}">Delete</button>` : ''}</div></div>`).join('')
-    : '<p class="mut">Nothing in stock yet. Scan the cabinet, or add a bottle by hand below.</p>';
-  const status = m => { const k = D.makes[m.id]; return !k ? '' : k.out.length ? `<br/><b style="color:var(--red)">${!D.pool.stock_menu ? 'Short' : k.dry ? 'Alcohol-free only' : 'Sold out'}: not enough ${esc(k.out.join(', ').toLowerCase())}</b>` : k.left === null ? '' : `<br/>Enough for about ${k.left >= 1000 ? '1,000+' : k.left}`; };
+  drawStock();
+  const status = m => { const k = D.makes[m.id]; return !k ? '' : k.out.length ? `<br/><b style="color:var(--red)">${!D.pool.stock_menu ? 'Short' : k.dry ? 'Alcohol-free only' : 'Sold out'}: not enough ${esc(k.out.join(', ').toLowerCase())}</b>` : (m.recipe || []).some(r => D.pool.in_stock[r.pour || r.invId]) ? '<br/>Marked in stock by staff' : k.left === null ? '' : `<br/>Enough for about ${k.left >= 1000 ? '1,000+' : k.left}`; };
   const bar = D.menu.filter(m => m.station === 'bar'), inv = id => D.inventory.find(i => i.id === id) || {};
   const rest = D.menu.filter(m => m.station !== 'bar');
-  $('drinks').innerHTML = (bar.length ? bar.map(m => `<div class="row"><div class="nm"><b>${esc(m.name)}</b> ${m.price ? '$' + (m.price / 100).toFixed(2) : m.noOrder ? '(no price yet)' : '$0.00'}${m.noOrder ? ' · not online' : ''}${m.active === false ? ' (hidden)' : ''}${m.alcohol ? ' · 21+' : ''}<br/>
+  const marks = Object.entries(D.pool.in_stock);
+  $('drinks').innerHTML = (marks.length ? `<h2>Marked in stock by staff</h2><p class="mut">These count as in stock until someone counts them.</p>${marks.map(([k, v]) => `<div class="row"><div class="nm"><b>${esc(v.name)}</b><br/><small>${esc(v.by || 'setup')}, ${esc(v.ts)}</small></div><button data-out="${esc(k)}">We're out</button></div>`).join('')}<h2 style="margin-top:20px">Drinks</h2>` : '') + (bar.length ? bar.map(m => `<div class="row"><div class="nm"><b>${esc(m.name)}</b> ${m.price ? '$' + (m.price / 100).toFixed(2) : m.noOrder ? '(no price yet)' : '$0.00'}${m.noOrder ? ' · not online' : ''}${m.active === false ? ' (hidden)' : ''}${m.alcohol ? ' · 21+' : ''}<br/>
     <small>${(m.recipe || []).length ? 'Uses ' + m.recipe.map(r => r.pour ? `${num(r.amount)} oz ${esc(r.pour.toLowerCase())}` : `${num(r.amount)} ${esc(inv(r.invId).unit)} ${esc(inv(r.invId).name)}`).join(', ') : 'Not linked to stock, so it never sells out'}${status(m)}</small></div>
-    ${D.manager ? `<div class="act"><button data-m="edit" data-id="${m.id}">Edit</button><button data-m="off" data-id="${m.id}">Move to snack bar</button></div>` : ''}</div>`).join('') : '<p class="mut">No drinks on the bar menu yet.</p>')
+    ${D.makes[m.id] && D.makes[m.id].out.length && D.pool.stock_menu ? `<button class="p" data-have="${m.id}">We have it</button>` : ''}${D.manager ? `<div class="act"><button data-m="edit" data-id="${m.id}">Edit</button><button data-m="off" data-id="${m.id}">Move to snack bar</button></div>` : ''}</div>`).join('') : '<p class="mut">No drinks on the bar menu yet.</p>')
     + (D.manager && rest.length ? `<div class="row"><label class="nm" for="mv">Move an item here from the snack bar menu<select id="mv"><option value="">Choose…</option>${rest.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label></div>` : '');
   if ($('mv')) $('mv').onchange = e => e.target.value && save('/api/menu/update', { id: Number(e.target.value), station: 'bar' });
-  const why = { sale: 'Sold', receive: 'Received', waste: 'Wasted', count: 'Counted', void: 'Returned' };
-  $('log').innerHTML = D.log.length ? D.log.map(l => `<div class="row"><div class="nm"><b>${esc(l.name)}</b> ${why[l.reason] || ''}<br/><small>${esc(l.ts)} · ${esc(l.by || 'setup')}${l.note ? ' · ' + esc(l.note) : ''}</small></div><div class="qty">${l.delta > 0 ? '+' : ''}${num(l.delta)}</div><small>${num(l.qty)} ${esc(l.unit)} left</small></div>`).join('') : '<p class="mut">Nothing has moved yet.</p>';
+  const why = { sale: 'Sold', receive: 'Received', waste: 'Wasted', count: 'Counted', void: 'Returned', marked: 'Marked in stock', unmarked: 'Marked as out' };
+  $('log').innerHTML = D.log.length ? D.log.map(l => `<div class="row"><div class="nm"><b>${esc(l.name)}</b> ${why[l.reason] || ''}<br/><small>${esc(l.ts)} · ${esc(l.by || 'setup')}${l.note ? ' · ' + esc(l.note) : ''}</small></div>${/marked$/.test(l.reason) ? '' : `<div class="qty">${l.delta > 0 ? '+' : ''}${num(l.delta)}</div><small>${num(l.qty)} ${esc(l.unit)} left</small>`}</div>`).join('') : '<p class="mut">Nothing has moved yet.</p>';
   const u = `${location.origin}/bar?pool=${pid}`;
   if ($('url').textContent !== u) { $('url').textContent = $('url').href = u; $('qr').innerHTML = ''; if (window.QRCode) new QRCode($('qr'), { text: u, width: 220, height: 220 }); }
 }
@@ -188,7 +218,10 @@ $('open').onclick = () => D && save('/api/bar/open', { poolId: pid, open: !D.poo
 $('follow').onclick = () => D && save('/api/bar/follow-stock', { poolId: pid, on: !D.pool.stock_menu });
 $('food').onclick = () => D && save('/api/food/open', { poolId: pid, open: !D.pool.food_open });
 
+$('find').oninput = () => drawStock();
 $('stock').onclick = e => {
+  const m = Number(e.target.dataset.more);
+  if (m) { opened.has(m) ? opened.delete(m) : opened.add(m); return drawStock(); }
   const a = e.target.dataset.a, i = D.inventory.find(x => x.id === Number(e.target.dataset.id));
   if (!a || !i) return;
   if (a === 'delete') { if (confirm(`Delete ${i.name} from stock?`)) save('/api/inventory/delete', { id: i.id }); return; }
@@ -223,7 +256,12 @@ function addIng(r) {
 $('r-add').onclick = () => addIng();
 function resetMenu() { editMenu = null; $('menu-form').reset(); $('recipe').innerHTML = ''; $('m-cancel').hidden = true; $('m-title').textContent = 'Add a drink'; }
 $('m-cancel').onclick = resetMenu;
-$('drinks').onclick = e => {
+$('drinks').onclick = async e => {
+  if (e.target.dataset.out) return save('/api/stock/override', { poolId: pid, key: e.target.dataset.out, on: false });
+  if (e.target.dataset.have) {
+    for (const key of D.makes[e.target.dataset.have].keys) if (!await save('/api/stock/override', { poolId: pid, key, on: true })) return;
+    return;
+  }
   const m = D.menu.find(x => x.id === Number(e.target.dataset.id));
   if (!m || !e.target.dataset.m) return;
   if (e.target.dataset.m === 'off') return save('/api/menu/update', { id: m.id, station: 'kitchen' });
@@ -241,7 +279,7 @@ $('menu-form').onsubmit = async e => {
   if (await save(editMenu ? '/api/menu/update' : '/api/menu', editMenu ? { id: editMenu, ...body } : { poolId: pid, ...body })) resetMenu();
 };
 load();
-setInterval(() => { if (!document.hidden && !document.querySelector('dialog[open]') && !(document.activeElement && document.activeElement.id === 'mv')) load(); }, 15000);
+setInterval(() => { if (!document.hidden && !away && !document.querySelector('dialog[open]') && !(document.activeElement && ['mv', 'find'].includes(document.activeElement.id))) load(); }, 15000);
 $('out').onclick = async () => {
   try { await fetch('/api/logout', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}); }
   catch (e) { return alert("Couldn't reach the server, so you are still signed in. Please try again."); }

@@ -151,6 +151,7 @@ $('no').onclick = () => { say(''); show('s-look'); };
 $('next').onclick = () => { show('s-look'); start(); };
 $('start').onclick = start;
 $('type').onsubmit = e => { e.preventDefault(); if ($('digits').value.trim()) { stop(); find($('digits').value); } };
+addEventListener('app-hide', () => { if (stream) stop(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && stream) stop(); });
 call('/api/bar?poolId=' + pool).then(r => { bar = r; pool = r.pool.id; }).catch(oops);
 </script>

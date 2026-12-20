@@ -666,6 +666,14 @@ select.form-inp{cursor:pointer;}
   display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;font-family:inherit;
   color:var(--text);box-shadow:var(--shadow);position:relative;min-height:88px;justify-content:center;transition:transform .1s;}
 .menu-tile:active{transform:scale(.95);border-color:var(--blue);}
+#screen-inventory{padding:0}#screen-inventory.active{position:fixed;left:0;right:0;max-width:480px;margin:0 auto;z-index:50}
+#stock-frame{display:block;width:100%;height:100%;border:0;background:var(--bg)}
+.short-line{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;font-size:.88rem;color:var(--red)}.short-line button{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:10px;background:var(--green);color:#fff;font:inherit;font-weight:600}
+#marked:not(:empty){padding-bottom:72px}
+.mark-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--border)}.mark-row small{display:block;color:var(--muted)}.mark-row button{min-height:44px;padding:0 14px;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);font:inherit;font-weight:600}
+.menu-tile .of{font-size:.78rem;line-height:1.25;color:var(--muted);text-align:center}
+.menu-tile .few{font-size:.8rem;line-height:1.25;font-weight:600;color:var(--yellow);text-align:center}.menu-tile .few.none{color:var(--red)}
+.mod-chip.made.on{background:var(--blue-dk);border-color:var(--blue-dk)}.mod-row .lab{width:100%;font-size:.82rem;font-weight:600;color:var(--muted)}
 .menu-tile .em{font-size:1.35rem;line-height:1;}
 .menu-tile .nm{font-size:.82rem;font-weight:600;text-align:center;line-height:1.2;}
 .menu-tile .pr{font-size:.82rem;font-weight:600;color:var(--blue);}
@@ -879,6 +887,9 @@ header::after{top:0;bottom:auto;height:3px}
   <button class="tab-btn" id="tab-order" onclick="showTab('order')">
     <span class="tab-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg><span class="tab-badge" id="tab-cart-badge">0</span></span>Order
   </button>
+  <button class="tab-btn" id="tab-inventory" style="display:none" onclick="showTab('inventory')">
+    <span class="tab-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21v-9q0-3 2-4V3h3v5q2 1 2 4v9zM5 14h7M15 21v-8h5v8zM15 16h5"/></svg></span>Stock
+  </button>
   <button class="tab-btn" id="tab-board" onclick="showTab('board')">
     <span class="tab-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v12H9l-5 4z"/></svg></span>News
   </button>
@@ -952,8 +963,8 @@ header::after{top:0;bottom:auto;height:3px}
   <div id="home-kitchen"></div>
   <div id="home-breaks"></div>
   <div id="home-today"></div>
-  <div id="home-stock-link" style="display:none"><button class="btn-next" style="width:100%;margin:12px 0 0" onclick="location.href='/cabinet?pool='+activePoolId">Scan the liquor cabinet</button>
-  <button class="btn-next" style="width:100%;margin:12px 0" onclick="location.href='/receive?pool='+activePoolId">Scan a case in</button></div>
+  <div id="home-stock-link" style="display:none"><button class="btn-next" style="width:100%;margin:12px 0 0" onclick="openStock('cabinet')">Scan the liquor cabinet</button>
+  <button class="btn-next" style="width:100%;margin:12px 0" onclick="openStock('receive')">Scan a case in</button></div>
   <div class="acct"><span>Signed in as <b id="acct-name"></b></span><button onclick="logout()">Sign out</button></div>
   <button class="logout-link" onclick="switchPool()" style="color:var(--blue)">Switch pool</button>
 </div>
@@ -1003,6 +1014,7 @@ header::after{top:0;bottom:auto;height:3px}
     <div class="cat-chips" id="cat-chips"></div>
     <div class="menu-grid" id="menu-grid"></div>
     <div id="menu-empty"></div>
+    <div id="marked"></div>
     <button class="mgr-link" id="menu-edit-link" onclick="openMenuEditor()" style="display:none">Add / edit menu items</button>
   </div>
   <div id="pos-tabs" style="display:none"></div>
@@ -1099,6 +1111,11 @@ header::after{top:0;bottom:auto;height:3px}
   <div class="prog-bar"><div class="prog-fill" id="co-prog"></div></div>
   <div id="co-steps"></div>
 </div>
+
+<!-- ── CHEMICALS ──────────────────────────────────────────────────────── -->
+<!-- ── CHEMICALS ──────────────────────────────────────────────────────── -->
+<!-- ── STOCK (bar stock, cabinet photos, barcodes) ───────────────────── -->
+<div class="screen" id="screen-inventory"><iframe id="stock-frame" title="Stock" allow="camera"></iframe></div>
 
 <!-- ── CHEMICALS ──────────────────────────────────────────────────────── -->
 <!-- ── CHEMICALS ──────────────────────────────────────────────────────── -->
@@ -1339,6 +1356,7 @@ function switchPool() {
 // A session can lapse while the app is open. Rather than let every panel go
 // quietly blank, drop straight back to the sign-in list.
 function onSessionLost() {
+  clearStock();
   if (document.getElementById('screen-name').classList.contains('active')) return;
   empId = null; empName = null;
   localStorage.removeItem('pm_worker_id');
@@ -1411,14 +1429,14 @@ function tick() {
 setInterval(tick, 1000); tick();
 
 // ══ Screen management & wayfinding ═══════════════════════════════════════════
-const TAB_SCREENS = ['board','home','deck','order','schedule','chemicals'];
+const TAB_SCREENS = ['inventory','board','home','deck','order','schedule','chemicals'];
 const SCREEN_TITLES = {
   board:'Board', home:'Home', schedule:'My schedule', chemicals:'Log chemicals',
   clockin:'Clock in', clockout:'Clock out', request:'Request time', result:'All set',
   name:'Sign in', password:'Sign in', pool:'Choose pool',
   deck:'Chairs', order:'Orders', cart:'Checkout', receipt:'Payment complete',
   menued:'Edit menu', layout:'Edit deck layout', scan:'Scan a pass',
-  'service-check':'Service check',
+  'service-check':'Service check', inventory:'Stock',
 };
 function setHeader(id) {
   const el = document.getElementById('hdr-title');
@@ -1429,6 +1447,7 @@ function show(id) {
   // The camera keeps running otherwise — a green light on a phone in someone's
   // pocket, and a battery drain nobody connects back to this app.
   if (id !== 'scan' && typeof stopScan === 'function') stopScan();
+  tellStock(id === 'inventory' ? 'app-show' : 'app-hide');
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById('screen-'+id).classList.add('active');
   window.scrollTo(0, 0);
@@ -1446,7 +1465,38 @@ function show(id) {
   }
 }
 
+/* Stock lives in its own page, shown inside the app between the header and the
+   tabs, so a photo being read carries on while somebody takes an order. */
+let stockAt = '';
+function tellStock(what) {
+  const w = document.getElementById('stock-frame').contentWindow;
+  if (stockAt && w) w.dispatchEvent(new Event(what));
+}
+function openStock(page) {
+  const f = document.getElementById('stock-frame');
+  if (page || stockAt !== 'p' + activePoolId) {
+    localStorage.setItem('pm_active_pool', activePoolId);
+    f.contentWindow.location.replace(`/${page || 'bar-stock'}?pool=${activePoolId}`);
+    stockAt = 'p' + activePoolId;
+  }
+  show('inventory');
+  fitStock();
+}
+/* Nothing of one person's stays up for the next one on a shared phone. */
+function clearStock() {
+  if (stockAt) document.getElementById('stock-frame').contentWindow.location.replace('about:blank');
+  stockAt = '';
+  document.getElementById('tab-inventory').style.display = 'none';
+}
+function fitStock() {
+  const s = document.getElementById('screen-inventory').style;
+  s.top = document.querySelector('header').offsetHeight + 'px';
+  s.bottom = document.getElementById('tab-bar').offsetHeight + 'px';
+}
+window.addEventListener('resize', fitStock);
+
 function showTab(name) {
+  if (name === 'inventory') return openStock();
   if (name === 'chemicals' && !isClockedIn) {
     alert('You must be clocked in to log chemical readings.');
     return;
@@ -1637,8 +1687,9 @@ async function loadHome() {
   const data = await get();
   document.getElementById('acct-name').textContent = empName;
   const role = (data.employees || []).find(e => String(e.id) === String(empId))?.role || '';
-  document.getElementById('home-stock-link').style.display =
-    ['Pool Owner','Owner','Manager','Staffer','Bartender','Cashier'].includes(role) ? 'block' : 'none';
+  const bar = BAR_ROLES.includes(role);
+  document.getElementById('home-stock-link').style.display = bar ? 'block' : 'none';
+  document.getElementById('tab-inventory').style.display = bar ? '' : 'none';
   document.getElementById('home-greeting').textContent = `Good ${(h => h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening')(new Date().getHours())}, ${empName.split(' ')[0]}`;
   document.getElementById('home-date').textContent =
     new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
@@ -2215,6 +2266,7 @@ async function logout() {
   document.getElementById('home-notif').innerHTML = '';
   document.getElementById('tab-bar').classList.remove('visible');
   show('name');
+  clearStock();
   loadNameList();
 }
 
@@ -2717,6 +2769,9 @@ let layoutDirty = false;
 const MGR_ROLES = ['Pool Owner', 'Owner', 'Manager', 'Staffer'];
 function me() { return (posDB?.employees || []).find(e => String(e.id) === String(empId)) || null; }
 function isManager() { return MGR_ROLES.includes(me()?.role); }
+// Lifeguards don't work the bar, so they get no bar drinks and no stock buttons.
+const BAR_ROLES = ['Pool Owner','Owner','Manager','Staffer','Bartender','Cashier'];
+function worksBar() { return BAR_ROLES.includes(me()?.role); }
 function myPool() { return (posDB?.pools || []).find(p => Number(p.id) === Number(activePoolId)) || null; }
 function taxRate() { return Number(myPool()?.tax_rate || 0); }
 function myLayout() {
@@ -3059,6 +3114,7 @@ function selectOrderGuest(id) {
 function poolMenu() {
   return (posDB?.menu || []).filter(m => Number(m.poolId) === Number(activePoolId));
 }
+function sellable() { return poolMenu().filter(m => m.active !== false && (m.station !== 'bar' || worksBar())); }
 function menuById() {
   const o = {};
   poolMenu().forEach(m => o[m.id] = m);
@@ -3094,14 +3150,14 @@ function confirmSeatPick() {
 }
 
 function renderCatChips() {
-  const cats = ['All', ...new Set(poolMenu().filter(m => m.active !== false).map(m => m.category || 'General'))];
+  const cats = ['All', ...new Set(sellable().map(m => m.category || 'General'))];
   if (!cats.includes(posCat)) posCat = 'All';
   document.getElementById('cat-chips').innerHTML = cats.map(c =>
     `<button class="cat-chip ${c === posCat ? 'on' : ''}" onclick="posCat='${PD.esc(c).replace(/'/g, "\\'")}';renderCatChips();renderMenuGrid()">${PD.esc(c)}</button>`).join('');
 }
 
 function renderMenuGrid() {
-  const items = poolMenu().filter(m => m.active !== false && (posCat === 'All' || (m.category || 'General') === posCat));
+  const items = sellable().filter(m => posCat === 'All' || (m.category || 'General') === posCat);
   const qty = {};
   cart.forEach(li => { if (li.menuId) qty[li.menuId] = (qty[li.menuId] || 0) + li.qty; });
   document.getElementById('menu-grid').innerHTML = items.map(m => `
@@ -3110,20 +3166,88 @@ function renderMenuGrid() {
       
       <span class="nm">${PD.esc(m.name)}</span>
       <span class="pr">${PD.money(m.price)}</span>
+      ${usesText(m) ? `<span class="of">${PD.esc(usesText(m))}</span>` : ''}${leftText(m)}
     </button>`).join('');
+  renderMarked();
   document.getElementById('menu-empty').innerHTML = items.length ? '' :
     `<p class="empty">${poolMenu().length ? 'Nothing in this category.' : 'No menu items yet.' + (isManager() ? ' Tap below to build your menu.' : ' Ask a manager to set up the menu.')}</p>`;
 }
 
+/* What a drink takes from the shelf, and whether there is enough of it. */
+function usesText(m) {
+  return (m.recipe || []).map(r => {
+    if (r.pour) return `${r.amount} oz ${r.pour.toLowerCase()}`;
+    const i = (posDB.inventory || []).find(x => x.id === r.invId);
+    return i && i.name.toLowerCase() !== m.name.toLowerCase() ? `${r.amount} ${i.unit} ${i.name}` : '';
+  }).filter(Boolean).join(', ');
+}
+const makes = m => (posDB.makes || {})[m.id] || { out: [], left: null, options: m.options || [] };
+function leftText(m) {
+  const k = makes(m);
+  if (k.out.length) return `<span class="few none">${k.dry ? 'Alcohol-free only' : 'Not enough ' + PD.esc(k.out.join(', ').toLowerCase())}</span>`;
+  return k.left !== null && k.left <= 10 ? `<span class="few">${k.left} left</span>` : '';
+}
+function choiceChips(li, i) {
+  const m = menuById()[li.menuId];
+  if (!m || !(m.options || []).length) return '';
+  return makes(m).options.map((o, n) => `<div class="mod-row" role="group" aria-label="${PD.esc(o.name)}">${o.choices.map((c, k) =>
+    `<button class="mod-chip made ${((li.choices || [])[n] || 0) === k ? 'on' : ''}" aria-pressed="${((li.choices || [])[n] || 0) === k}" onclick="setChoice(${i},${n},${k})">${PD.esc(c.name)}${c.out ? ' (not enough)' : ''}</button>`).join('')}</div>${shortLine(o.choices[(li.choices || [])[n] || 0])}`).join('');
+}
+/* The picked choice looks short. Let whoever is holding the bottle say otherwise. */
+function shortLine(c) {
+  return c && c.out && c.short && worksBar() ? `<div class="short-line"><span>The stock doesn't show enough ${listed(c.short.map(s => s[1]), ' or ')}.</span><button data-keys="${PD.esc(JSON.stringify(c.short.map(s => s[0])))}" onclick="haveKeys(this)">We have it</button></div>` : '';
+}
+async function haveKeys(b) {
+  b.disabled = true;
+  for (const key of JSON.parse(b.dataset.keys)) if (!await markStock(key, true)) { b.disabled = false; return; }
+  await loadPos(); renderCart();
+}
+function setChoice(i, n, k) {
+  const li = cart[i], m = li && menuById()[li.menuId];
+  if (!m) return;
+  li.choices = m.options.map((o, x) => x === n ? k : (li.choices || [])[x] || 0);
+  renderCart();
+}
+
+const toldShort = new Set(), listed = (a, w) => a.map(x => PD.esc(x.toLowerCase())).join(w);
+function askShort(m) {
+  const k = makes(m), what = listed(k.out, ' or ');
+  openForm(`<div class="modal-title">Not enough ${what}</div>
+    <div class="modal-sub">That's what the stock says for ${PD.esc(m.name)}. ${worksBar() ? "If it's wrong, say you have it and guests can order it again too." : 'Check with the bar if you are not sure.'}</div>
+    <div class="sheet-actions">
+      ${worksBar() ? `<button class="sheet-btn go wide" onclick="haveIt(${m.id})">We have ${listed(k.out, ' and ')}</button>` : ''}
+      <button class="sheet-btn wide" onclick="onceOnly(${m.id})">${k.dry ? 'Add it, and pick alcohol-free at checkout' : 'Just add this one'}</button>
+      <button class="sheet-btn wide" onclick="closeForm()">Cancel</button>
+    </div>`);
+}
+function onceOnly(id) { toldShort.add(id); closeForm(); addToCart(id); }
+async function haveIt(id) {
+  for (const key of makes(menuById()[id]).keys || []) if (!await markStock(key, true)) return;
+  closeForm(); await loadPos(); renderMenuGrid(); addToCart(id);
+}
+async function markStock(key, on) {
+  const r = await post('/api/stock/override', { poolId: Number(activePoolId), key, on }).catch(() => ({ error: "Couldn't reach the server. Try again." }));
+  if (!r.ok) alert(r.error || 'That did not save. Try again.');
+  return !!r.ok;
+}
+async function unmark(key) { if (await markStock(key, false)) { toldShort.clear(); await loadPos(); renderMenuGrid(); } }
+/* Everything staff have vouched for, until it's counted again or taken back. */
+function renderMarked() {
+  const marks = !worksBar() ? [] : Object.entries((posDB.pools || []).find(p => Number(p.id) === Number(activePoolId))?.in_stock || {});
+  document.getElementById('marked').innerHTML = marks.length ? `<p class="lbl">Marked in stock by staff</p>` + marks.map(([key, v]) =>
+    `<div class="mark-row"><span>${PD.esc(v.name)}<small>${v.by ? PD.esc(v.by) + ', ' : ''}until it's next counted</small></span><button data-key="${PD.esc(key)}" onclick="unmark(this.dataset.key)">We're out</button></div>`).join('') : '';
+}
 function addToCart(menuId) {
   const m = menuById()[menuId];
   if (!m) return;
+  // The stock can be wrong and the bottle can be right there, so ask, don't block.
+  if (makes(m).out.length && !toldShort.has(menuId)) return askShort(m);
   // Only merge into an untouched line — once a line has been customised, a
   // second tap means a second drink made the normal way, not one more of that.
-  const line = cart.find(li => li.menuId === menuId && !li.note && !(li.mods || []).length);
+  const line = cart.find(li => li.menuId === menuId && !li.note && !(li.mods || []).length && !(li.choices || []).some(Boolean));
   if (line) line.qty++;
   else cart.push({ menuId, name: m.name, price: m.price, qty: 1, note: '',
-                   category: m.category || '', mods: [] });
+                   category: m.category || '', mods: [], choices: (m.options || []).map(() => 0) });
   renderMenuGrid();
   updateCartBar();
   if (navigator.vibrate) navigator.vibrate(8);
@@ -3235,7 +3359,7 @@ function renderCart() {
         </div>
         <div class="cart-line-tot">${PD.money(li.price * li.qty)}</div>
       </div>
-      ${payingTabId ? '' : modChips(li, i)}
+      ${payingTabId ? '' : choiceChips(li, i) + modChips(li, i)}
       <input class="cart-note" placeholder="Anything else the kitchen should know…" value="${PD.esc(li.note || '')}"
         oninput="cart[${i}].note=this.value" ${payingTabId ? 'disabled' : ''}/>
     </div>`).join('') : '<p class="empty">Cart is empty.</p>';
@@ -3337,7 +3461,7 @@ async function _chargeViaSquare() {
       poolId: Number(activePoolId), seatId: cartSeat?.id ?? null, seatLabel: cartSeat?.label || '',
       passId: cartGuest?.id ?? null, guestName: cartGuest?.name || '',
       items: cart.map(li => ({ menuId: li.menuId, name: li.name, price: li.price / 100,
-                               qty: li.qty, note: li.note, mods: li.mods || [] })),
+                               qty: li.qty, note: li.note, mods: li.mods || [], choices: li.choices || [] })),
       holdOpen: true, empId, empName, payment: 'card',
     });
     if (!res.ok) return alert(res.error || 'Could not save the order.');
@@ -3427,7 +3551,7 @@ async function submitOrder(holdOpen) {
         poolId: Number(activePoolId), seatId: cartSeat?.id ?? null, seatLabel: cartSeat?.label || '',
         passId: cartGuest?.id ?? null, guestName: cartGuest?.name || '',
         items: cart.map(li => ({ menuId: li.menuId, name: li.name, price: li.price / 100,
-                                 qty: li.qty, note: li.note, mods: li.mods || [] })),
+                                 qty: li.qty, note: li.note, mods: li.mods || [], choices: li.choices || [] })),
         holdOpen, empId, empName, ...payload,
       });
     }
