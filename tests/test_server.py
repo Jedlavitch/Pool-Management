@@ -339,7 +339,7 @@ print(oct(os.stat(os.path.join(server.DATA_DIR, '.vapid')).st_mode & 0o777))'''
     v = stock()['Vodka']; x = ring(lem['id'], [0, 1]); ok('vodka in a lemonade staff ring up comes off the shelf', stock()['Vodka'] == v - 1.5 and x['alcohol'] and 'Add vodka' in x['items'][0]['mods'], x)
     v = stock()['Vodka']; x = ring(marg['id'], [0, 1]); ok('and an alcohol-free one pours nothing', not x['alcohol'] and not x['stock'], x)
     call('/api/inventory/adjust', {'id': vodka, 'mode': 'count', 'amount': 25.4}, boss)
-    d = call('/api/data', cookie=guard)[1]; ok('staff taking orders see what is left', d['makes'][str(marg['id'])]['dry'] and d['makes'][str(marg['id'])]['options'][1]['choices'][0]['out'] and 'stock_scans' not in d, d['makes'][str(marg['id'])])
+    d = call('/api/data', cookie=boss)[1]; ok('staff taking orders see what is left', d['makes'][str(marg['id'])]['dry'] and d['makes'][str(marg['id'])]['options'][1]['choices'][0]['out'] and 'stock_scans' not in d, d['makes'][str(marg['id'])])
     time.sleep(.01); _, r, _ = call('/api/employee', {'name': 'Pour', 'role': 'Bartender', 'password': 'ppw', 'poolIds': [pid]}, boss); _, _, pour = call('/api/auth', {'empId': r['employee']['id'], 'password': 'ppw'})
     have = lambda key, on=True, who=pour: call('/api/stock/override', {'poolId': pid, 'key': key, 'on': on}, who)
     ok('saying "we have it" needs staff and a real ingredient', have('Gin', who=None)[0] == 401 and have('Moonshine')[0] == 404)
@@ -408,6 +408,20 @@ assert waits.ahead([q(1), q(5), q(200)], 1, 'bar', now) == 2
 p = {'id': 1, 'wait_set': {'bar': {'mins': 25, 'date': 'mon'}}}
 assert waits.current({'orders': []}, p, 'bar', now, 'mon')['mins'] == 25 and waits.current({'orders': []}, p, 'bar', now, 'tue')['mins'] == 5
 '''], cwd=ROOT, capture_output=True, text=True); ok('waits learn from real orders and forget yesterday', w.returncode == 0, w.stderr[-400:])
+    g = call('/api/data', cookie=guard)[1]; b = call('/api/data', cookie=boss)[1]
+    ok('lifeguards are not sent the bar', g['inventory'] == g['menu'] == [] and g['makes'] == g['waits'] == {} and b['inventory'] and b['menu'] and not any('items' in o for o in g['orders']), list(g))
+    gear = next(p for p in g['pools'] if p['id'] == pid)['equipment']; ok('there is equipment to check from the start', 'Life ring' in [x['name'] for x in gear], gear)
+    look_over = lambda states, who=guard, **k: call('/api/equipment/check', {'poolId': pid, 'items': states, **k}, who)
+    alerts = lambda: [n for n in call('/api/data', cookie=boss)[1]['notifications'] if n['title'] == 'Pool equipment needs attention']
+    good = {str(x['id']): 'ok' for x in gear}; ring = str(gear[0]['id'])
+    ok('an equipment check needs sign-in and an answer for everything', look_over(good, None)[0] == 401 and look_over({ring: 'ok'})[0] == 400 and look_over({**good, ring: 'fine'})[0] == 400 and look_over(None)[0] == 400)
+    ok('all good raises nothing', look_over(good)[0] == 200 and not alerts())
+    s, r, _ = look_over({**good, ring: 'missing'}, notes='Gone since lunch'); ok('something missing tells the manager once', s == 200 and look_over({**good, ring: 'missing'})[0] == 200 and len(alerts()) == 1 and 'Life ring is missing' in alerts()[0]['message'], alerts())
+    ok('managers see every check, lifeguards the latest', len(call('/api/data', cookie=boss)[1]['equipment_checks']) == 3 and len(call('/api/data', cookie=guard)[1]['equipment_checks']) == 1)
+    ok('only managers change the list', call('/api/equipment', {'poolId': pid, 'name': 'X'}, guard)[0] == 403 and call('/api/equipment/delete', {'poolId': pid, 'id': gear[0]['id']}, guard)[0] == 403)
+    s, r, _ = call('/api/equipment', {'poolId': pid, 'name': 'Backboard'}, boss); ok('a manager can add equipment', s == 200 and r['equipment'][-1]['name'] == 'Backboard' and len(r['equipment']) == len(gear) + 1 and call('/api/equipment', {'poolId': pid, 'name': 'backboard'}, boss)[0] == 400, r)
+    ok('a new item has to be answered too', look_over(good)[0] == 400)
+    s, r, _ = call('/api/equipment/delete', {'poolId': pid, 'id': r['equipment'][-1]['id']}, boss); ok('and take it off again', s == 200 and r['equipment'] == gear, r)
     follow = lambda on, who=boss: call('/api/bar/follow-stock', {'poolId': pid, 'on': on}, who)[0]
     ok('only managers stop the menu following stock', follow(False, guard) == 403 and follow(False) == 200 and not now()['Gin & Tonic']['soldOut'] and drink([{'menuId': marg['id'], 'qty': 1}], is21=True)[0] == 200); follow(True)
     call('/api/menu/update', {'id': marg['id'], 'recipe': [{'pour': 'Vodka', 'amount': 1}, {'pour': 'Moonshine', 'amount': 1}, {'invId': sec, 'amount': .1}]}, boss)

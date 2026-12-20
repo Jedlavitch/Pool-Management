@@ -437,6 +437,17 @@ td .btn-primary,td .btn-success{background:#fff;color:var(--ink);border-color:va
     <h2>Recent area checks</h2>
     <div id="service-checks"><p class="empty">No service checks yet.</p></div>
   </div>
+  <div class="card">
+    <h2>Pool equipment</h2>
+    <p style="font-size:.88rem;color:var(--muted);margin-bottom:12px">Lifeguards check each item on their phones. You get a notification when something is missing or has a problem.</p>
+    <form class="form-row" onsubmit="addEquipment(event)">
+      <div class="form-group" style="flex:2"><label for="equipment-name">Add an item</label>
+        <input type="text" id="equipment-name" maxlength="60" placeholder="e.g. Backboard" /></div>
+      <div class="form-group" style="flex:0"><label>&nbsp;</label><button class="btn btn-primary">Add</button></div>
+    </form>
+    <div id="equipment-list"></div>
+    <div id="equipment-checks" style="margin-top:14px"></div>
+  </div>
   <div class="card" id="pool-company-link-card">
     <h2>Pool company report link</h2>
     <p style="font-size:.88rem;color:var(--muted);margin-bottom:12px">Share the private link with your pool company. They can report service work and water readings without a staff account. Rotating the link turns off the old one.</p>
@@ -1345,6 +1356,10 @@ function renderToday() {
   const alerts = [];
   const asks = (DB.shift_requests || []).filter(r => inPool(r) && r.status === 'pending').length;
   if (asks) alerts.push([`${asks} shift request${asks === 1 ? ' needs' : 's need'} an answer`, 'Review', "showPage('schedule')"]);
+  const gear = (DB.equipment_checks || []).filter(inPool)[0];
+  const listed = new Set(((activePool() || {}).equipment || []).map(i => i.id));
+  const broken = gear ? gear.items.filter(i => i.state !== 'ok' && listed.has(i.id)) : [];
+  if (broken.length) alerts.push([`Pool equipment: ${broken.map(i => PD.esc(i.name) + (i.state === 'missing' ? ' is missing' : ' has a problem')).join(', ')}`, 'See equipment', "showPage('service')"]);
   if (t && t.status === 'fail') alerts.push(['The last water test was out of range', 'See tests', "showPage('chemicals')"]);
   const low = (DB.inventory || []).filter(i => inPool(i) && i.qty <= (i.low || 0));
   if (low.length) alerts.push([`Running low: ${low.slice(0, 4).map(i => escK(i.name)).join(', ')}${low.length > 4 ? ` and ${low.length - 4} more` : ''}`, 'Open stock', "location.href='bar-stock.html'"]);
@@ -1612,6 +1627,33 @@ function refreshEmpSelects() {
 
 // ── Chemicals ─────────────────────────────────────────────────────────────
 // ── NFC service rounds and pool-company reports ─────────────────────────────
+const EQ_WORDS = { ok: 'Good', problem: 'Has a problem', missing: 'Missing' };
+function renderEquipmentList() {
+  const checks = (DB.equipment_checks || []).filter(inPool), last = checks[0];
+  const state = Object.fromEntries((last ? last.items : []).map(i => [i.id, i.state]));
+  const items = (activePool() || {}).equipment || [];
+  const tone = { ok: 'green', problem: 'yellow', missing: 'red' };
+  document.getElementById('equipment-list').innerHTML = items.length ? '<table><thead><tr><th>Item</th><th>Last check</th><th></th></tr></thead><tbody>' +
+    items.map(i => `<tr><td>${PD.esc(i.name)}</td><td>${state[i.id] ? `<span style="font-weight:600;color:var(--${tone[state[i.id]]})">${EQ_WORDS[state[i.id]]}</span>` : 'Not checked yet'}</td>
+      <td style="text-align:right"><button class="btn" aria-label="Remove ${PD.esc(i.name)}" onclick="removeEquipment(${i.id})">Remove</button></td></tr>`).join('') + '</tbody></table>'
+    : '<p class="empty">Nothing on the list yet. Add the first item above.</p>';
+  document.getElementById('equipment-checks').innerHTML = checks.length ? '<div style="overflow-x:auto"><table><thead><tr><th>When</th><th>Staff</th><th>Result</th><th>Notes</th></tr></thead><tbody>' +
+    checks.slice(0, 20).map(c => { const bad = c.items.filter(i => i.state !== 'ok');
+      return `<tr><td>${fmt(c.date, c.time)}</td><td>${PD.esc(c.by || '')}</td><td>${bad.length ? bad.map(i => `${PD.esc(i.name)}: ${EQ_WORDS[i.state].toLowerCase()}`).join('<br>') : 'All good'}</td><td>${PD.esc(c.notes || '')}</td></tr>`; }).join('') + '</tbody></table></div>' : '';
+}
+async function addEquipment(ev) {
+  ev.preventDefault();
+  const box = document.getElementById('equipment-name');
+  const res = await api.post('/api/equipment', { poolId: Number(activePoolId), name: box.value });
+  if (!res.ok) return alert(res.error || 'Could not add that.');
+  box.value = '';
+  await renderService();
+}
+async function removeEquipment(id) {
+  const res = await api.post('/api/equipment/delete', { poolId: Number(activePoolId), id });
+  if (!res.ok) return alert(res.error || 'Could not remove that.');
+  await renderService();
+}
 async function renderService() {
   await refresh();
   const tags = (DB.tags || []).filter(t => inPool(t) && t.kind === 'service');
@@ -1641,6 +1683,8 @@ async function renderService() {
       '</td><td>' + PD.esc(c.by || '') + '</td><td>' + PD.esc(c.notes || '') + '</td><td>' +
       (c.needsAttention ? '<span class="badge" style="background:var(--red);color:#fff">Needs attention</span>' : '—') +
       '</td></tr>').join('') + '</tbody></table></div>' : '<p class="empty">No service checks yet.</p>';
+
+  renderEquipmentList();
 
   const pool = activePool();
   const company = document.getElementById('service-company');

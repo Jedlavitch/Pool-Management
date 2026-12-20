@@ -269,6 +269,7 @@ MANAGEMENT_API = (
     '/api/kds-token', '/api/kds-token/revoke', '/api/restore',
     '/api/inventory', '/api/inventory/delete',
     '/api/shift-request/update', '/api/break', '/api/break/delete',
+    '/api/equipment', '/api/equipment/delete',
     '/api/tag', '/api/tag/update', '/api/tag/delete', '/api/pool-service/token', '/api/pool_status', '/api/food/open', '/api/bar/follow-stock',
     '/api/experience', '/api/event', '/api/event/delete', '/api/gallery', '/api/gallery/delete', '/api/guest-message',
 )
@@ -435,12 +436,25 @@ STORAGE_WARNING = storage_warning()
 def default_data():
     return {'employees': [], 'chemicals': [], 'shifts': [], 'punches': [], 'announcements': [], 'resources': [], 'pool_status': 'open', 'shift_requests': [], 'notifications': [], 'shift_confirmations': {}, 'pools': [], 'breaks': [],
             'menu': [], 'layouts': [], 'reservations': [], 'orders': [], 'waitlist': [],
-            'kds_devices': [], 'passes': [], 'inventory': [], 'inventory_log': [], 'tags': [], 'service_checks': [], 'service_reports': [],
+            'kds_devices': [], 'passes': [], 'inventory': [], 'inventory_log': [], 'tags': [], 'service_checks': [], 'service_reports': [], 'equipment_checks': [],
             'events': [], 'gallery': [], 'push_subs': []}
 
 # Entities that belong to a single pool and carry a poolId
 POOL_SCOPED = ('shifts', 'chemicals', 'punches', 'announcements', 'resources', 'shift_requests', 'notifications', 'breaks',
-               'menu', 'layouts', 'reservations', 'orders', 'waitlist', 'kds_devices', 'passes', 'inventory', 'inventory_log', 'tags', 'service_checks', 'service_reports', 'events', 'gallery', 'push_subs')
+               'menu', 'layouts', 'reservations', 'orders', 'waitlist', 'kds_devices', 'passes', 'inventory', 'inventory_log', 'tags', 'service_checks', 'service_reports', 'equipment_checks', 'events', 'gallery', 'push_subs')
+
+# ── Pool equipment ──────────────────────────────────────────────────────────
+# What lifeguards check each day. A manager can change the list for their pool.
+EQUIPMENT = ('Life ring', 'Reaching pole', 'First aid kit', 'Skimmer net', 'Pump and filter')
+EQUIPMENT_STATES = ('ok', 'problem', 'missing')
+
+def equipment_of(pool):
+    if isinstance(pool.get('equipment'), list):
+        return pool['equipment']
+    return [{'id': i + 1, 'name': n} for i, n in enumerate(EQUIPMENT)]
+
+def last_equipment_check(data, pool_id):
+    return next((c for c in data.get('equipment_checks', []) if c.get('poolId') == pool_id), None)
 
 # ── NFC tags at the pool ────────────────────────────────────────────────────
 # Each tag holds a link, /t/<token>. Tapping it trades the token for a pass that
@@ -1948,7 +1962,18 @@ class Handler(BaseHTTPRequestHandler):
             if not user or role not in MANAGEMENT_ROLES:
                 out['kds_devices'] = []
                 # Guards can see tag labels but not the links encoded on the chips.
-                out['tags'] = [{k: t.get(k) for k in ('id', 'name', 'poolId', 'kind')} for t in d.get('tags', [])]
+                out['tags'] = [{k: t.get(k) for k in ('id', 'name', 'poolId', 'kind', 'intervalMinutes')} for t in d.get('tags', [])]
+            # Everybody who walks the pool needs to know what is due, not just managers.
+            seen = {}
+            for c in d.get('service_checks', []):
+                seen.setdefault(c.get('tagId'), {k: c.get(k) for k in ('by', 'createdAt', 'needsAttention')})
+            out['tags'] = [{**t, 'last': seen.get(t['id'])} for t in out['tags']]
+            if user and role not in BAR_ROLES:
+                # Lifeguards look after the pool. The bar's stock, recipes and sales
+                # stay off their phones; a chair still shows if its tab is open.
+                out.update(inventory=[], menu=[], makes={}, waits={})
+                out['orders'] = [{k: o.get(k) for k in ('id', 'poolId', 'seatId', 'status', 'subtotal', 'tax', 'date')}
+                                 for o in d.get('orders', []) if o.get('status') == 'open']
             if not user or role not in ('Pool Owner', 'Owner', 'Manager'):
                 # The pool-company link is a credential. Keep it and service reports
                 # out of every staff response, including users with limited management access.
@@ -1956,6 +1981,9 @@ class Handler(BaseHTTPRequestHandler):
                                  if k not in ('serviceToken', 'serviceCompany')} for pool in d.get('pools', [])]
                 out['service_checks'] = []
                 out['service_reports'] = []
+            out['pools'] = [{**pool, 'equipment': equipment_of(pool)} for pool in out['pools']]
+            if not user or role not in MANAGEMENT_ROLES:
+                out['equipment_checks'] = [c for c in (last_equipment_check(d, pool['id']) for pool in d.get('pools', [])) if c]
             self.send_json(out)
         elif p == '/api/checked-in':
             q = parse_qs(urlparse(self.path).query)
@@ -2251,6 +2279,63 @@ class Handler(BaseHTTPRequestHandler):
                       'notes': str(body.get('notes') or '').strip()[:1000],
                       'needsAttention': body.get('needsAttention') is True}
             data.setdefault('service_checks', []).insert(0, record)
+            save_data(data)
+            self.send_json({'ok': True, 'check': record})
+
+        elif p == '/api/equipment':
+            pool = next((x for x in data['pools'] if x['id'] == _int_or_none(body.get('poolId'))), None)
+            name = str(body.get('name') or '').strip()[:60]
+            items = list(equipment_of(pool)) if pool else []
+            if not pool or not name:
+                self.send_json({'ok': False, 'error': 'Give the equipment a name, like "Backboard".'}, 400); return
+            if len(items) >= 40 or name.casefold() in {x['name'].casefold() for x in items}:
+                self.send_json({'ok': False, 'error': 'That is already on the list.' if len(items) < 40 else 'The list is full.'}, 400); return
+            pool['equipment'] = items + [{'id': ts(), 'name': name}]
+            save_data(data)
+            self.send_json({'ok': True, 'equipment': pool['equipment']})
+
+        elif p == '/api/equipment/delete':
+            pool = next((x for x in data['pools'] if x['id'] == _int_or_none(body.get('poolId'))), None)
+            if not pool:
+                self.send_json({'ok': False, 'error': 'Choose a pool.'}, 400); return
+            pool['equipment'] = [x for x in equipment_of(pool) if x['id'] != body.get('id')]
+            save_data(data)
+            self.send_json({'ok': True, 'equipment': pool['equipment']})
+
+        elif p == '/api/equipment/check':
+            user = self.current_user() or {}
+            manager = not user or user.get('role') in MANAGEMENT_ROLES
+            pool = next((x for x in data['pools'] if x['id'] == _int_or_none(body.get('poolId'))), None)
+            if not pool or (not manager and str(pool['id']) not in {str(x) for x in user.get('poolIds') or []}):
+                self.send_json({'ok': False, 'error': 'Choose a pool you are staffed at.'}, 403); return
+            now = datetime.now()
+            if not manager and not any(
+                    str(x.get('empId')) == str(user['id']) and str(x.get('poolId')) == str(pool['id'])
+                    and x.get('date') == now.strftime('%Y-%m-%d') and not x.get('out') for x in data.get('punches', [])):
+                self.send_json({'ok': False, 'error': 'Clock in before checking the equipment.'}, 403); return
+            said = body.get('items') if isinstance(body.get('items'), dict) else {}
+            items = [{'id': x['id'], 'name': x['name'], 'state': said.get(str(x['id']))} for x in equipment_of(pool)]
+            if not items or any(x['state'] not in EQUIPMENT_STATES for x in items):
+                self.send_json({'ok': False, 'error': 'Mark every item first. If the list just changed, open the check again.'}, 400); return
+            before = {x['id']: x['state'] for x in (last_equipment_check(data, pool['id']) or {}).get('items', [])}
+            record = {'id': ts(), 'poolId': pool['id'], 'empId': user.get('id'), 'by': user.get('name', ''),
+                      'createdAt': int(now.timestamp() * 1000), 'date': now.strftime('%Y-%m-%d'),
+                      'time': now.strftime('%H:%M'), 'items': items,
+                      'notes': str(body.get('notes') or '').strip()[:1000]}
+            checks = data.setdefault('equipment_checks', [])
+            checks.insert(0, record)
+            del checks[1000:]
+            # Say it once, not on every check until it is fixed.
+            fresh = [x for x in items if x['state'] != 'ok' and before.get(x['id']) != x['state']]
+            if fresh:
+                for e in data.get('employees', []):
+                    if e.get('role') in MANAGEMENT_ROLES and str(pool['id']) in {str(x) for x in e.get('poolIds') or []}:
+                        data.setdefault('notifications', []).insert(0, {
+                            'id': ts() + len(data['notifications']) + 1, 'empId': str(e['id']), 'poolId': pool['id'],
+                            'title': 'Pool equipment needs attention',
+                            'message': ', '.join(x['name'] + (' is missing' if x['state'] == 'missing' else ' has a problem') for x in fresh)
+                                       + ('. ' + record['notes'] if record['notes'] else ''),
+                            'read': False, 'ts': now.strftime('%Y-%m-%d %H:%M')})
             save_data(data)
             self.send_json({'ok': True, 'check': record})
 
@@ -3902,9 +3987,9 @@ class Handler(BaseHTTPRequestHandler):
             take_stock(data, order, wanted, 'Guest order')
             data.setdefault('orders', []).insert(0, order)
 
-            # Tell the floor a chair just ordered — nobody is watching the pass.
+            # Tell whoever takes orders that a chair just ordered — nobody is watching the pass.
             for e in data.get('employees', []):
-                if pool_id in (e.get('poolIds') or []) and e.get('role') in MANAGEMENT_ROLES + (('Cashier', 'Bartender') if pickup else ('Cashier', 'Bartender', 'Head Guard')):
+                if pool_id in (e.get('poolIds') or []) and e.get('role') in MANAGEMENT_ROLES + ('Cashier', 'Bartender'):
                     data.setdefault('notifications', []).insert(0, {
                         'id': ts() + len(data.get('notifications', [])) + 1,
                         'empId': str(e['id']), 'poolId': pool_id,

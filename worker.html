@@ -806,6 +806,17 @@ header::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:6px
 .app-brand .logo{width:min(270px,72vw);margin:0 auto}
 .tab-btn{font-size:.82rem;font-weight:600;text-transform:none;letter-spacing:0;min-height:58px}
 .lbl{text-transform:none;letter-spacing:0;font-size:1.05rem;color:var(--text)}
+.ck-card{margin-bottom:12px;padding:16px}.ck-card h2{font-size:1.1rem}.ck-card p{color:var(--muted);line-height:1.45;margin-top:4px}.ck-card .chem-submit{margin-top:14px}
+.ck-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ck-chip{flex:none;font-size:.82rem;font-weight:600;padding:3px 10px;border-radius:20px;background:var(--card2);color:var(--muted)}
+.ck-chip.ok{background:var(--green-lt);color:var(--green)}.ck-chip.due{background:var(--yellow-lt);color:var(--yellow)}.ck-chip.bad{background:var(--red-lt);color:var(--red)}
+.ck-list{list-style:none;margin:10px 0 0;padding:0}.ck-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;border-top:1px solid var(--border)}
+.ck-list small,.ck-row small{display:block;color:var(--muted);font-size:.85rem;font-weight:400;margin-top:2px}
+.ck-row{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;font:inherit;color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px 14px;margin-bottom:8px;min-height:56px;cursor:pointer}
+.eq-opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.eq-opts button{min-height:48px;padding:6px;font:inherit;font-size:.9rem;font-weight:600;line-height:1.2;color:var(--text);background:var(--card);border:1.5px solid var(--border);border-radius:var(--r-sm);cursor:pointer}
+.eq-opts .selected{border-color:var(--green);background:var(--green-lt);color:var(--green)}.eq-opts .sel-warn{border-color:var(--yellow);background:var(--yellow-lt);color:var(--yellow)}.eq-opts .sel-fail{border-color:var(--red);background:var(--red-lt);color:var(--red)}
+#eq-notes{width:100%;margin-top:8px;font:inherit;padding:11px;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);resize:vertical}
 .logout-link{min-height:44px;font-size:.95rem}.mi-x{font-size:.9rem;font-weight:600;min-height:40px;padding:4px 8px}
 .notif-close,.toast-x{width:auto!important;padding:6px 12px!important;font-size:.9rem!important;border-radius:9px!important}
 .sdot{width:14px;height:14px;border-radius:50%;background:var(--green)}.sdot.limited{background:var(--amber)}.sdot.closed{background:var(--red)}
@@ -886,8 +897,8 @@ header::after{top:0;bottom:auto;height:3px}
   <button class="tab-btn" id="tab-schedule" onclick="showTab('schedule')">
     <span class="tab-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v15H4zM4 11h16M8 3v5M16 3v5"/></svg></span>Shifts
   </button>
-  <button class="tab-btn" id="tab-chemicals" onclick="showTab('chemicals')">
-    <span class="tab-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.500 7-12 7-12z"/></svg></span>Water
+  <button class="tab-btn" id="tab-checks" onclick="showTab('checks')">
+    <span class="tab-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.500 7-12 7-12z"/></svg></span>Pool
   </button>
   <button class="tab-btn" id="tab-deck" onclick="showTab('deck')">
     <span class="tab-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v10h12M18 13v8M6 13v8M6 8h9v5"/></svg></span>Chairs
@@ -969,6 +980,7 @@ header::after{top:0;bottom:auto;height:3px}
   <div id="home-clock"></div>
   <div id="home-flag-banner"></div>
   <div id="home-kitchen"></div>
+  <div id="home-checks"></div>
   <div id="home-breaks"></div>
   <div id="home-today"></div>
   <div id="home-stock-link" style="display:none"><button class="btn-next" style="width:100%;margin:12px 0 0" onclick="openStock('cabinet')">Scan the liquor cabinet</button>
@@ -1166,6 +1178,21 @@ header::after{top:0;bottom:auto;height:3px}
   <button class="logout-link" onclick="showTab('home')">← Back to home</button>
 </div>
 
+<!-- ── POOL CHECKS ────────────────────────────────────────────────────── -->
+<div class="screen" id="screen-checks">
+  <div id="checks-body"></div>
+</div>
+<div class="screen" id="screen-equipment">
+  <p class="sub-greeting">Look at each item, then mark how it is.</p>
+  <div id="eq-items"></div>
+  <div class="q-card" id="eq-more" style="display:none">
+    <label class="q-lbl" for="eq-notes" style="display:block">What's wrong?</label>
+    <textarea id="eq-notes" rows="3" maxlength="1000" placeholder="For example, the rope on the life ring is frayed"></textarea>
+  </div>
+  <button class="chem-submit" id="eq-save" onclick="saveEquipment()" disabled>Save equipment check</button>
+  <button class="logout-link" onclick="showTab('checks')">← Back to pool checks</button>
+</div>
+
 <div class="screen" id="screen-chemicals">
   <p class="greeting" style="margin-bottom:3px">Chemical Reading</p>
   <p class="sub-greeting" id="chem-sub"></p>
@@ -1212,6 +1239,7 @@ header::after{top:0;bottom:auto;height:3px}
     <p id="chem-res-body"></p>
     <button class="btn-again" onclick="showTab('chemicals')">Log another reading</button>
   </div>
+  <button class="logout-link" onclick="showTab('checks')">← Back to pool checks</button>
 </div>
 
 <!-- ── REQUEST SCREEN ─────────────────────────────────────────────────── -->
@@ -1438,9 +1466,10 @@ function tick() {
 setInterval(tick, 1000); tick();
 
 // ══ Screen management & wayfinding ═══════════════════════════════════════════
-const TAB_SCREENS = ['inventory','board','home','deck','order','schedule','chemicals'];
+const TAB_SCREENS = ['inventory','board','home','deck','order','schedule','checks','chemicals','equipment'];
+const UNDER = {chemicals:'checks', equipment:'checks'};   // which tab a screen belongs to
 const SCREEN_TITLES = {
-  board:'Board', home:'Home', schedule:'My schedule', chemicals:'Log chemicals',
+  board:'Board', home:'Home', schedule:'My schedule', chemicals:'Water test', checks:'Pool checks', equipment:'Equipment check',
   clockin:'Clock in', clockout:'Clock out', request:'Request time', result:'All set',
   name:'Sign in', password:'Sign in', pool:'Choose pool',
   deck:'Chairs', order:'Orders', cart:'Checkout', receipt:'Payment complete',
@@ -1469,7 +1498,7 @@ function show(id) {
   if (cb && id !== 'order') cb.classList.remove('up');
   if (isTab) {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    const t = document.getElementById('tab-'+id);
+    const t = document.getElementById('tab-' + (UNDER[id] || id));
     if (t) t.classList.add('active');
   }
 }
@@ -1504,16 +1533,33 @@ function fitStock() {
 }
 window.addEventListener('resize', fitStock);
 
+/* Each job sees its own work. Managers and owners see everything, the bar team
+   gets orders and stock, and lifeguards get the pool. The server keeps the bar's
+   numbers from lifeguards too; this only decides which tabs are there. */
+let myRole = '';
+function canSee(tab) {
+  if (MGR_ROLES.includes(myRole)) return true;
+  const bar = BAR_ROLES.includes(myRole);
+  return tab === 'checks' ? !bar : tab === 'order' || tab === 'inventory' ? bar : true;
+}
 function showTab(name) {
+  // A tapped tag opens the water test for whoever is holding the phone.
+  if (!canSee(UNDER[name] || name) && !(name === 'chemicals' && liveTagPass())) return showTab('home');
   if (name === 'inventory') return openStock();
   if (name === 'chemicals' && !isClockedIn) {
-    alert('You must be clocked in to log chemical readings.');
+    alert('Clock in first, then you can log a water test.');
+    return;
+  }
+  if (name === 'equipment' && !isClockedIn && !MGR_ROLES.includes(myRole)) {
+    alert('Clock in first, then you can check the equipment.');
     return;
   }
   show(name);
   if (name === 'board') renderBoard();
   if (name === 'schedule') renderScheduleTab();
   if (name === 'deck') renderDeck();
+  if (name === 'checks') renderChecks();
+  if (name === 'equipment') renderEquipment();
   if (name === 'order') renderPos();
   if (name === 'chemicals') {
     resetChem();
@@ -1696,9 +1742,9 @@ async function loadHome() {
   const data = await get();
   document.getElementById('acct-name').textContent = empName;
   const role = (data.employees || []).find(e => String(e.id) === String(empId))?.role || '';
-  const bar = BAR_ROLES.includes(role);
-  document.getElementById('home-stock-link').style.display = bar ? 'block' : 'none';
-  document.getElementById('tab-inventory').style.display = bar ? '' : 'none';
+  myRole = role;
+  document.getElementById('home-stock-link').style.display = canSee('inventory') ? 'block' : 'none';
+  ['checks', 'order', 'inventory'].forEach(t => { document.getElementById('tab-' + t).style.display = canSee(t) ? '' : 'none'; });
   document.getElementById('home-greeting').textContent = `Good ${(h => h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening')(new Date().getHours())}, ${empName.split(' ')[0]}`;
   document.getElementById('home-date').textContent =
     new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
@@ -1757,6 +1803,7 @@ async function loadHome() {
 
   // What the kitchen owes me right now
   renderHomeKitchen().catch(() => {});
+  document.getElementById('home-checks').innerHTML = canSee('checks') ? homeChecks(data) : '';
 
   // My breaks for today
   renderHomeBreaks(data);
@@ -1929,6 +1976,7 @@ const KT_STATE = {
 async function renderHomeKitchen() {
   const el = document.getElementById('home-kitchen');
   if (!el || !empId || activePoolId == null) return;
+  if (!canSee('order')) { el.innerHTML = ''; return; }
   let rows = [];
   try {
     const d = await (await fetch(`/api/orders?poolId=${activePoolId}`)).json();
@@ -2359,6 +2407,97 @@ async function listenForTag() {
     btn.textContent = 'Scan the tag';
     alert('Could not start scanning. Turn on NFC in your phone settings and allow it for this site.');
   }
+}
+
+// ══ Pool checks ═════════════════════════════════════════════════════════════
+const EQ = { ok: ['Good', 'selected'], problem: ['Has a problem', 'sel-warn'], missing: ['Missing', 'sel-fail'] };
+const WATER = { pass: 'In range', warn: 'Outside the target', fail: 'Out of range' };
+function ago(ms) {
+  const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} hr ago` : `${Math.floor(m / 1440)} day${m < 2880 ? '' : 's'} ago`;
+}
+/* What the pool needs next: the last water test, the equipment, and each area. */
+function poolChecks(data) {
+  const pool = (data.pools || []).find(p => Number(p.id) === Number(activePoolId)) || {};
+  const water = (data.chemicals || []).filter(inPool).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))[0];
+  const fresh = water && water.date === today();
+  const wAgo = fresh ? (Date.now() - new Date(`${water.date}T${water.time}`)) / 60000 : null;
+  const eq = (data.equipment_checks || []).filter(inPool)[0];
+  const states = Object.fromEntries((eq ? eq.items : []).map(i => [i.id, i.state]));
+  const items = (pool.equipment || []).map(i => ({ ...i, state: states[i.id] || '' }));
+  const areas = (data.tags || []).filter(t => inPool(t) && t.kind === 'service').map(t => ({
+    ...t, due: !t.last || Date.now() - t.last.createdAt >= (t.intervalMinutes || 60) * 60000 }));
+  return { water, fresh, eq, items, areas,
+    waterDue: !fresh || wAgo >= 60, eqDue: items.length > 0 && (!eq || eq.date !== today() || items.some(i => !i.state)),
+    bad: items.filter(i => i.state === 'problem' || i.state === 'missing') };
+}
+function waterWords(c) {
+  if (!c.water) return 'No water tests yet';
+  if (!c.fresh) return 'No water test yet today';
+  return `Last test at ${fmtTime(c.water.time)}${c.water.by ? ' by ' + PD.esc(c.water.by) : ''}. ${WATER[c.water.status] || ''}`;
+}
+function eqWords(c) {
+  if (!c.items.length) return 'No equipment on the list yet';
+  return !c.eq ? 'Not checked yet' : `${c.eq.date !== today() ? 'Not checked yet today. Last checked' : 'Checked'} ${ago(c.eq.createdAt)}${c.eq.by ? ' by ' + PD.esc(c.eq.by) : ''}`;
+}
+function homeChecks(data) {
+  if (activePoolId == null) return '';
+  const c = poolChecks(data), late = c.areas.filter(a => a.due).length;
+  const row = (name, words, due, bad) => `<button class="ck-row" onclick="showTab('checks')">
+    <span><b>${name}</b><small>${words}</small></span><span class="ck-chip ${bad ? 'bad' : due ? 'due' : 'ok'}">${bad || (due ? 'Due' : 'Done')}</span></button>`;
+  return `<p class="lbl">Pool checks</p>` +
+    row('Water test', waterWords(c), c.waterDue, c.fresh && c.water.status === 'fail' ? 'Out of range' : '') +
+    (c.items.length ? row('Equipment', eqWords(c), c.eqDue, c.bad.length ? `${c.bad.length} to fix` : '') : '') +
+    (c.areas.length ? row('Areas', late ? `${late} of ${c.areas.length} due` : 'All checked', late, '') : '');
+}
+async function renderChecks() {
+  const c = poolChecks(await get());
+  const chip = (words, cls) => `<span class="ck-chip ${cls}">${words}</span>`;
+  document.getElementById('checks-body').innerHTML = `
+    <section class="card ck-card"><div class="ck-head"><h2>Water test</h2>${c.waterDue ? chip('Due', 'due') : chip(c.water.status === 'pass' ? 'Done' : WATER[c.water.status] || 'Done', c.water.status === 'fail' ? 'bad' : c.water.status === 'warn' ? 'due' : 'ok')}</div>
+      <p>${waterWords(c)}</p>
+      ${c.fresh ? `<p>Free chlorine ${c.water.cl} ppm, pH ${c.water.ph}</p>` : ''}
+      <button class="chem-submit" onclick="showTab('chemicals')">Log a water test</button></section>
+    <section class="card ck-card"><div class="ck-head"><h2>Pool equipment</h2>${!c.items.length ? '' : c.bad.length ? chip(`${c.bad.length} to fix`, 'bad') : c.eqDue ? chip('Due', 'due') : chip('All good', 'ok')}</div>
+      <p>${eqWords(c)}</p>
+      <ul class="ck-list">${c.items.map(i => `<li><span>${PD.esc(i.name)}</span>${i.state ? chip(EQ[i.state][0], { ok: 'ok', problem: 'due', missing: 'bad' }[i.state]) : chip('Not checked', '')}</li>`).join('')}</ul>
+      ${c.eq && c.eq.notes ? `<p><b>Note:</b> ${PD.esc(c.eq.notes)}</p>` : ''}
+      ${c.items.length ? `<button class="chem-submit" onclick="showTab('equipment')">Check the equipment</button>` : '<p>A manager can add equipment in Management, under Service rounds.</p>'}</section>
+    ${c.areas.length ? `<section class="card ck-card"><div class="ck-head"><h2>Areas to check</h2></div>
+      <p>Tap the tag at each spot with your phone to record it.</p>
+      <ul class="ck-list">${c.areas.map(a => `<li><span>${PD.esc(a.name)}<small>${a.last ? `Checked ${ago(a.last.createdAt)}${a.last.by ? ' by ' + PD.esc(a.last.by) : ''}` : 'Not checked yet'}</small></span>${a.due ? chip('Due', 'due') : chip('Done', 'ok')}</li>`).join('')}</ul></section>` : ''}`;
+}
+let eqSaid = {}, eqItems = [];
+async function renderEquipment() {
+  eqSaid = {}; eqItems = [];
+  document.getElementById('eq-notes').value = '';
+  document.getElementById('eq-items').innerHTML = '<p class="empty">Loading…</p>';
+  paintEquipment();
+  eqItems = poolChecks(await get()).items;
+  document.getElementById('eq-items').innerHTML = eqItems.map(i => `<div class="q-card" role="group" aria-label="${PD.esc(i.name)}"><div class="q-lbl">${PD.esc(i.name)}</div><div class="eq-opts">${
+    Object.keys(EQ).map(k => `<button type="button" data-id="${i.id}" data-k="${k}" aria-pressed="false" onclick="markEquipment(${i.id},'${k}')">${EQ[k][0]}</button>`).join('')}</div></div>`).join('');
+}
+function markEquipment(id, k) { eqSaid[id] = k; paintEquipment(); }
+function paintEquipment() {
+  document.querySelectorAll('#eq-items button').forEach(b => {
+    const on = eqSaid[b.dataset.id] === b.dataset.k;
+    b.className = on ? EQ[b.dataset.k][1] : ''; b.setAttribute('aria-pressed', on);
+  });
+  document.getElementById('eq-more').style.display = Object.values(eqSaid).some(v => v !== 'ok') ? '' : 'none';
+  const left = eqItems.filter(i => !eqSaid[i.id]).length, btn = document.getElementById('eq-save');
+  btn.disabled = !eqItems.length || left > 0;
+  btn.textContent = left && left < eqItems.length ? `${left} left to mark` : 'Save equipment check';
+}
+async function saveEquipment() {
+  const btn = document.getElementById('eq-save');
+  const bad = Object.values(eqSaid).some(v => v !== 'ok');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const r = await post('/api/equipment/check', { poolId: Number(activePoolId), items: eqSaid, notes: bad ? document.getElementById('eq-notes').value : '' });
+    if (r.ok) return showTab('checks');
+    alert(r.error || 'Could not save. Please try again.');
+  } catch (e) { alert("Couldn't reach the server. Your answers are still here, so try again."); }
+  paintEquipment();
 }
 
 // ══ NFC service rounds ══════════════════════════════════════════════════════
@@ -2899,8 +3038,8 @@ function paintChair() {
     <div class="sheet-actions">
       ${res.status === 'reserved' ? `<button class="sheet-btn go wide" onclick="chairAction('checkin')">Check in</button>` : ''}
       <button class="sheet-btn wide" onclick="showAddChairs()">Add chairs</button>
-      <button class="sheet-btn primary" onclick="orderForChair(${seat.id})">Take order</button>
-      <button class="sheet-btn warn" onclick="extendChair()">Extend</button>
+      ${canSee('order') ? `<button class="sheet-btn primary" onclick="orderForChair(${seat.id})">Take order</button>` : ''}
+      <button class="sheet-btn warn ${canSee('order') ? '' : 'wide'}" onclick="extendChair()">Extend</button>
       <button class="sheet-btn danger wide" onclick="chairAction('checkout')">Check out${tabTotal ? ' (tab still open)' : ''}</button>
       <button class="sheet-btn wide" onclick="closeChair()">Close</button>
     </div>`;

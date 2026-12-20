@@ -59,6 +59,8 @@ resolves its own LAN IP and `.local` hostname so you don't have to look either o
 - Staff photograph the liquor cabinet at `/cabinet` and the bottles go straight into stock, up to 10 photos at a time, with one-tap undo. Needs an `ANTHROPIC_API_KEY` variable on the host
 - Stock, cabinet photos and barcodes are a tab in the staff app, for managers, bartenders and cashiers. Its order screen shows what each drink uses and what is running out
 - Every order gets a ready time (`waits.py`), worked out from recent orders and how many are waiting. Staff can change one order's time, or the wait for new orders, on the kitchen and bar screens. A wait set by staff lasts until the end of that day
+- The staff app shows each job its own work. Pool Owner, Owner, Manager and Staffer see everything. Bartender and Cashier get Order and Stock. Lifeguard, Head Guard and Maintenance get Pool (water tests, equipment, areas to check) and the bar's stock and recipes are never sent to their phones
+- Lifeguards mark each piece of pool equipment as good, has a problem or missing. Managers get a notification when something new is wrong, and change the list in Management, Service rounds
 - Every item on the staff Order screen has a Sold out switch. It stays on until staff turn it off, and guests can't order the item meanwhile. Lifeguards can switch food and snacks, not bar drinks
 - If the count is wrong, managers, bartenders and cashiers can tap "We have it" on a sold-out drink. Lifeguards don't see bar drinks or stock. Guests can order it again until somebody counts that bottle or taps "We're out". Who did it is in History
 - Cases are received at `/receive` by barcode. New barcodes are looked up in Open Food Facts, then remembered
