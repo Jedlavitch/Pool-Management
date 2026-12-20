@@ -1332,7 +1332,6 @@ let pendingConfirmShift = null; // shift being confirmed
 let activePoolId = null, activePoolName = '';
 let postClockInFlags = null; // start-of-shift issues to show once on home
 const urlPool = new URLSearchParams(location.search).get('pool'); // QR deep-link
-const CI_TOTAL = 3, CO_TOTAL = 3;
 // NFC: the link on a tag lands here as #tag=…, taken off the address straight
 // away so it isn't bookmarked or shared. It waits through sign-in if need be.
 let pendingTag = (location.hash.match(/^#tag=([\w-]+)$/) || [])[1] || null;
@@ -2658,10 +2657,14 @@ const CI_STEPS = [
   }
 ];
 
+// Bartenders and cashiers don't look after the pool, so they skip its questions,
+// its cleaning jobs and the deck photo.
+const ciSteps = () => canSee('checks') ? CI_STEPS : CI_STEPS.filter(s => s.isNotes);
+const coList = () => canSee('checks') ? CHECKLIST : CHECKLIST.filter(i => !i.pool);
 function startClockIn() { ciAnswers={}; ciStep=0; renderCIStep(); show('clockin'); }
 function renderCIStep() {
-  const s = CI_STEPS[ciStep];
-  document.getElementById('ci-prog').style.width=`${((ciStep+1)/CI_TOTAL)*100}%`;
+  const s = ciSteps()[ciStep];
+  document.getElementById('ci-prog').style.width=`${((ciStep+1)/ciSteps().length)*100}%`;
   const el = document.getElementById('ci-steps');
   if (s.isNotes) {
     el.innerHTML=`
@@ -2671,7 +2674,7 @@ function renderCIStep() {
         <textarea id="ci-notes" placeholder="Anything the manager should know…" rows="4"></textarea>
       </div>
       <div class="btn-row">
-        <button class="btn-back" onclick="ciBack()">← Back</button>
+        ${ciStep ? `<button class="btn-back" onclick="ciBack()">← Back</button>` : `<button class="btn-back" onclick="loadHome()">← Cancel</button>`}
         <button class="btn-next ${s.confirmClass}" onclick="ciConfirm()">${s.confirmLabel}</button>
       </div>`;
     return;
@@ -2703,11 +2706,11 @@ function renderCIStep() {
   updateCINext();
 }
 function updateCINext() {
-  const s=CI_STEPS[ciStep]; if(s.isNotes)return;
+  const s=ciSteps()[ciStep]; if(s.isNotes)return;
   const btn=document.getElementById('ci-next-btn'); if(!btn)return;
   btn.disabled=!s.questions.every(q=>ciAnswers[q.key]);
 }
-function ciNext(){if(!CI_STEPS[ciStep].isNotes&&!CI_STEPS[ciStep].questions.every(q=>ciAnswers[q.key]))return;ciStep++;renderCIStep();}
+function ciNext(){if(!ciSteps()[ciStep].isNotes&&!ciSteps()[ciStep].questions.every(q=>ciAnswers[q.key]))return;ciStep++;renderCIStep();}
 function ciBack(){ciStep=Math.max(0,ciStep-1);renderCIStep();}
 async function ciConfirm(){
   ciAnswers.ci_notes=document.getElementById('ci-notes')?.value||'';
@@ -2731,20 +2734,20 @@ async function ciConfirm(){
 // ══ Clock Out Wizard ═══════════════════════════════════════════════════════
 const CHECKLIST=[
   {key:'trash',    label:'Trash emptied',             required:true},
-  {key:'skimmers', label:'Skimmers cleaned',           required:true},
-  {key:'deck_clean',label:'Pool deck swept & cleaned', required:true},
-  {key:'equipment',label:'Equipment secured & stored', required:true},
-  {key:'chemicals',label:'Chemical readings logged',   required:false},
+  {key:'skimmers', label:'Skimmers cleaned',           required:true, pool:true},
+  {key:'deck_clean',label:'Pool deck swept & cleaned', required:true, pool:true},
+  {key:'equipment',label:'Equipment secured & stored', required:true, pool:true},
+  {key:'chemicals',label:'Chemical readings logged',   required:false, pool:true},
   {key:'restrooms',label:'Restrooms checked',          required:false},
 ];
 function startClockOut(){coAnswers={};coPhoto=null;coStep=0;renderCOStep();show('clockout');}
 function renderCOStep(){
-  document.getElementById('co-prog').style.width=`${((coStep+1)/CO_TOTAL)*100}%`;
+  document.getElementById('co-prog').style.width=`${(canSee('checks')?(coStep+1)/3:coStep?1:.5)*100}%`;
   const el=document.getElementById('co-steps');
   if(coStep===0){
     let html=`<div class="step-title">Cleanup Checklist</div>
       <div class="step-sub">Check off tasks before clocking out.</div>`;
-    CHECKLIST.forEach(item=>{
+    coList().forEach(item=>{
       const chk=coAnswers[item.key];
       html+=`<div class="check-opt ${chk?'checked':''}" onclick="toggleCheck('${item.key}')">
         <div class="cbox">${chk?'':''}</div>
@@ -2776,7 +2779,7 @@ function renderCOStep(){
         <button class="btn-next" ${!coPhoto?'disabled':''} onclick="coNext()">Next</button>
       </div>`;
   } else if(coStep===2){
-    const missing=CHECKLIST.filter(i=>i.required&&!coAnswers[i.key]).map(i=>i.label);
+    const missing=coList().filter(i=>i.required&&!coAnswers[i.key]).map(i=>i.label);
     el.innerHTML=`
       <div class="step-title">Confirm Clock Out</div>
       <div class="step-sub">Review your end-of-shift report.</div>
@@ -2784,19 +2787,19 @@ function renderCOStep(){
         <strong style="font-size:.82rem">Unchecked required items:</strong>
         <ul style="margin-top:5px;padding-left:16px">${missing.map(m=>`<li>${m}</li>`).join('')}</ul>
       </div>`:''}
-      <div class="q-card">
+      ${coPhoto?`<div class="q-card">
         <div class="q-lbl" style="margin-bottom:7px">Photo preview</div>
         <img src="${coPhoto}" style="width:100%;border-radius:8px"/>
-      </div>
+      </div>`:''}
       <div class="btn-row">
         <button class="btn-back" onclick="coBack()">← Back</button>
         <button class="btn-next btn-out" onclick="coConfirm()">Clock out</button>
       </div>`;
   }
 }
-function toggleCheck(key){coAnswers[key]=!coAnswers[key];renderCOStep();}
-function coNext(){if(coStep===0)coAnswers.co_notes=document.getElementById('co-notes')?.value||'';coStep++;renderCOStep();}
-function coBack(){coStep=Math.max(0,coStep-1);renderCOStep();}
+function toggleCheck(key){coAnswers.co_notes=document.getElementById('co-notes')?.value||'';coAnswers[key]=!coAnswers[key];renderCOStep();}
+function coNext(){if(coStep===0)coAnswers.co_notes=document.getElementById('co-notes')?.value||'';coStep+=canSee('checks')?1:2;renderCOStep();}
+function coBack(){coStep=Math.max(0,coStep-(canSee('checks')?1:2));renderCOStep();}
 function handlePhoto(input){
   const file=input.files[0];if(!file)return;
   const reader=new FileReader();
@@ -2817,7 +2820,7 @@ async function coConfirm(){
   coAnswers.co_notes=document.getElementById('co-notes')?.value||coAnswers.co_notes||'';
   let photoFilename=null;
   if(coPhoto){const r=await post('/api/photo',{data:coPhoto});photoFilename=r.filename||null;}
-  const missing=CHECKLIST.filter(i=>i.required&&!coAnswers[i.key]).map(i=>i.label);
+  const missing=coList().filter(i=>i.required&&!coAnswers[i.key]).map(i=>i.label);
   const flags=missing.map(m=>`Not completed: ${m}`);
   const res=await post('/api/punch/out',{empId,empName,answers:coAnswers,photo:photoFilename,flags,poolId:Number(activePoolId)});
   if(res.error){alert(res.error);return;}

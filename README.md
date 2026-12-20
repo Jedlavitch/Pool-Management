@@ -40,6 +40,7 @@ resolves its own LAN IP and `.local` hostname so you don't have to look either o
 **Staffing**
 - Employees, per-employee passwords, and which pools each one is staffed at
 - Shift scheduling, including bulk creation, shift requests, and confirmations
+- Bartenders and cashiers skip the pool questions, pool cleaning jobs and deck photo when they clock in and out
 - Clock in/out with an optional photo, a live "currently on site" board, and hours summaries
 - Breaks: management assigns them, staff start and end them from their own phone
 
