@@ -1021,6 +1021,10 @@ td .btn-primary,td .btn-success{background:#fff;color:var(--ink);border-color:va
         <label>Name this screen</label>
         <input type="text" id="kds-label" placeholder="e.g. Snack bar tablet" />
       </div>
+      <div class="form-group" style="flex:1 1 160px">
+        <label for="kds-station">It shows</label>
+        <select id="kds-station"><option value="kitchen">Food only</option><option value="bar">Drinks only</option><option value="">Food and drinks</option></select>
+      </div>
       <div class="form-group" style="flex:0"><label>&nbsp;</label>
         <button class="btn btn-primary" onclick="addKdsDevice()">Add screen</button></div>
     </div>
@@ -2732,7 +2736,7 @@ async function saveSquareAppId() {
 /* ── Kitchen screens ──────────────────────────────────────────────────── */
 async function addKdsDevice() {
   const label = document.getElementById('kds-label').value.trim();
-  const res = await api.post('/api/kds-token', { label: label || 'Kitchen screen', poolId: Number(activePoolId) });
+  const res = await api.post('/api/kds-token', { label: label || ({ kitchen: 'Food screen', bar: 'Drinks screen' })[document.getElementById('kds-station').value] || 'Kitchen screen', poolId: Number(activePoolId), station: document.getElementById('kds-station').value });
   if (!res.ok) return alert(res.error || 'Could not add that screen.');
   document.getElementById('kds-label').value = '';
   await refresh();
@@ -2751,7 +2755,7 @@ async function revokeKdsDevice(id, label) {
   await refresh();
   renderKdsDevices();
 }
-function kdsLink(d) { return `${location.origin}/kds?device=${encodeURIComponent(d.token)}`; }
+function kdsLink(d) { return `${location.origin}/kds?device=${encodeURIComponent(d.token)}${d.station ? '&station=' + (d.station === 'bar' ? 'drinks' : 'food') : ''}`; }
 function copyKdsLink(id) {
   const d = (DB.kds_devices || []).find(x => x.id === id);
   if (!d) return;
@@ -2767,7 +2771,7 @@ function renderKdsDevices() {
     <thead><tr><th>Screen</th><th>Link to open on that device</th><th>Last seen</th><th></th></tr></thead>
     <tbody>${list.map(d => `
       <tr>
-        <td><strong>${PD.esc(d.label)}</strong></td>
+        <td><strong>${PD.esc(d.label)}</strong><br/><small>${({ kitchen: 'Food only', bar: 'Drinks only' })[d.station] || 'Food and drinks'}</small></td>
         <td><div class="qr-url" style="margin:0;font-size:.82rem">${PD.esc(kdsLink(d))}</div></td>
         <td style="white-space:nowrap">${d.lastSeen
           ? PD.esc(d.lastSeen)
@@ -2796,9 +2800,10 @@ async function renderKitchen() {
   }
 
   const live  = orders.filter(o => o.status !== 'void' && ['new','preparing','ready'].includes(o.kitchen));
-  const timed = orders.filter(o => o.readyTs && o.createdTs);
-  const avgMin = timed.length
-    ? (timed.reduce((s, o) => s + (o.readyTs - o.createdTs), 0) / timed.length / 60000) : null;
+  // Each side of an order is timed on its own, against the first time the guest was given.
+  const sides = st => orders.filter(o => o.status !== 'void' && ((o.times || {})[st] || {}).readyTs).map(o => ({
+    took: (o.times[st].readyTs - o.createdTs) / 60000, first: ((o.eta || {})[st] || {}).first, done: o.times[st].readyTs }));
+  const kept = [...sides('kitchen'), ...sides('bar')].filter(x => x.first).map(x => ({ ok: x.done <= x.first + 60000 }));
   // The one number a manager actually acts on: how long the oldest ticket has waited
   const oldest = live.length
     ? Math.floor((Date.now() - Math.min(...live.map(o => o.createdTs || Date.now()))) / 60000) : 0;
@@ -2806,7 +2811,8 @@ async function renderKitchen() {
     <div class="stat-box"><div class="val">${live.filter(o => o.kitchen === 'new').length}</div><div class="lbl">Waiting</div></div>
     <div class="stat-box"><div class="val">${live.filter(o => o.kitchen === 'preparing').length}</div><div class="lbl">Cooking</div></div>
     <div class="stat-box"><div class="val">${live.filter(o => o.kitchen === 'ready').length}</div><div class="lbl">Ready</div></div>
-    <div class="stat-box"><div class="val">${avgMin == null ? '—' : avgMin.toFixed(1)}</div><div class="lbl">Avg min to ready</div></div>
+    ${['kitchen', 'bar'].map(st => { const t = sides(st); return `<div class="stat-box"><div class="val">${t.length ? Math.round(t.reduce((s, x) => s + x.took, 0) / t.length) : '—'}</div><div class="lbl">${st === 'bar' ? 'Drinks' : 'Food'}: average minutes</div></div>`; }).join('')}
+    <div class="stat-box"><div class="val">${kept.length ? Math.round(kept.filter(x => x.ok).length / kept.length * 100) + '%' : '—'}</div><div class="lbl">Ready when promised</div></div>
     <div class="stat-box"><div class="val">${oldest}</div><div class="lbl">Oldest ticket (min)</div></div>`;
 
   const rows = [...orders].reverse();   // newest first — a manager scans the top

@@ -365,6 +365,49 @@ print(oct(os.stat(os.path.join(server.DATA_DIR, '.vapid')).st_mode & 0o777))'''
     _, r, _ = call('/api/menu', {'poolId': pid, 'name': 'Test Pretzel', 'price': 5, 'category': 'Snacks'}, boss); sid = r['item']['id']
     ok('lifeguards can switch snacks', sold(sid, who=guard) == 200); call('/api/menu/delete', {'id': sid}, boss)
     pour_id = next(e['id'] for e in call('/api/data', cookie=boss)[1]['employees'] if e['name'] == 'Pour'); call('/api/employee/delete', {'id': pour_id}, boss)
+    # Wait times, and the screen that shows only food
+    tickets = lambda who=boss: call(f'/api/orders?poolId={pid}', cookie=who)[1]
+    call('/api/bar/open', {'poolId': pid, 'open': True}, boss)
+    made = [call('/api/menu', {'poolId': pid, 'name': n, 'price': 5, 'category': c}, boss)[1]['item']['id'] for n, c in (('Hot Dog', 'Grill'), ('Cola Can', 'Drinks'), ('Day Pass', 'Passes')) if not time.sleep(.01)]
+    dog, can, dp = made
+    ringup = lambda *ids: call('/api/order', {'poolId': pid, 'items': [{'menuId': i, 'qty': 1} for i in ids], 'holdOpen': True, 'empName': 'Boss'}, boss)[1]['order']
+    o = ringup(dog, can); ok('food goes to the food screen, soda to the drinks one', [li['station'] for li in o['items']] == ['kitchen', 'bar'] and set(o['prep']) == {'kitchen', 'bar'}, o)
+    ok('a pass leaves nothing to make', ringup(dp)['kitchen'] == 'served')
+    call('/api/bar/open', {'poolId': pid, 'open': False}, boss); ok('with the bar closed, soda is not lost', ringup(can)['items'][0]['station'] == 'kitchen'); call('/api/bar/open', {'poolId': pid, 'open': True}, boss)
+    mins = lambda o, st: round((o['eta'][st]['due'] - o['createdTs']) / 60000)
+    ok('each side gets its own time', mins(o, 'kitchen') >= 15 and mins(o, 'bar') >= 5 and o['eta']['bar']['load'] > 1, o['eta'])
+    setw = lambda st, n, who=boss: call('/api/wait', {'poolId': pid, 'station': st, 'mins': n}, who)
+    ok('staff set the wait for new orders', setw('kitchen', 35)[1]['waits']['kitchen']['mins'] == 35 and mins(ringup(dog), 'kitchen') == 35 and call(f'/api/guest/menu?pool={pid}')[1]['pool']['waits']['kitchen'] == 35)
+    ok('silly waits are refused', setw('kitchen', 0)[0] == 400 and setw('kitchen', 500)[0] == 400 and setw('roof', 5)[0] == 400)
+    ok('and can go back to automatic', setw('kitchen', None)[1]['waits']['kitchen']['set'] is False)
+    ok('lifeguards do not set drink times', setw('bar', 9, guard)[0] == 403 and call('/api/wait', {'poolId': pid, 'station': 'bar', 'mins': 9})[0] == 401)
+    nudge = lambda o, add, st=None, who=boss: call('/api/order/eta', {'id': o['id'], 'add': add, 'station': st}, who)
+    s, r, _ = nudge(o, 5, 'kitchen'); ok('staff move one order later', s == 200 and mins(r['order'], 'kitchen') == mins(o, 'kitchen') + 5 and r['order']['eta']['kitchen']['first'] == o['eta']['kitchen']['first'] and mins(r['order'], 'bar') == mins(o, 'bar'), r)
+    r = nudge(o, -60, 'kitchen')[1]['order']; ok('but never into the past', r['eta']['kitchen']['due'] > time.time() * 1000, r['eta'])
+    s, r, _ = drink([{'menuId': lid, 'qty': 1}]); g, tok = r['order'], r['token']; nudge(g, 10)
+    v = call(f"/api/guest/ticket?id={g['id']}&token={tok}")[1]['order']; ok('the guest sees the new time', g['due'] and v['due'] - g['due'] == 600000, (g['due'], v['due']))
+    for st in ('preparing', 'ready'): call('/api/order/kitchen', {'id': g['id'], 'kitchen': st, 'station': 'bar'}, boss)
+    ok('a finished order has no wait left', call(f"/api/guest/ticket?id={g['id']}&token={tok}")[1]['order']['due'] is None and nudge(g, 5)[0] == 409)
+    dev = call('/api/kds-token', {'label': 'Grill', 'poolId': pid, 'station': 'kitchen'}, boss)[1]['device']
+    def keyed(path, body=None):
+        q = urllib.request.Request(f'http://127.0.0.1:{PORT}{path}', json.dumps(body).encode() if body else None, {'X-Device-Token': dev['token'], 'Content-Type': 'application/json'})
+        with urllib.request.urlopen(q) as x: return json.load(x)
+    ok('a paired food screen knows what it is, and can change times', keyed(f'/api/orders?poolId={pid}')['device']['station'] == 'kitchen' and keyed('/api/order/eta', {'id': o['id'], 'add': 5, 'station': 'kitchen'})['ok'] and keyed('/api/wait', {'poolId': pid, 'station': 'kitchen', 'mins': 20})['ok'])
+    setw('kitchen', None); call('/api/kds-token/revoke', {'id': dev['id']}, boss)
+    for i in made: call('/api/menu/delete', {'id': i}, boss)
+    w = subprocess.run([sys.executable, '-c', '''import waits
+M = 60000; now = 10**9
+def o(took, load=1, **k): return {'poolId': 1, 'status': 'open', 'createdTs': now - 10**8, 'prep': {'bar': 'ready'}, 'times': {'bar': {'readyTs': now - 10**8 + int(took * M)}}, 'eta': {'bar': {'load': load}}, **k}
+assert waits.learned([o(9)] * 4, 1, 'bar')[0] == 5                      # too few to trust
+assert waits.learned([o(9)] * 5, 1, 'bar')[0] == 9
+assert waits.learned([o(18, 2)] * 5, 1, 'bar')[0] == 9                  # slow because it was busy
+assert waits.learned([o(.1)] * 9 + [o(500)] * 9, 1, 'bar') == (5, 0)    # tapped through, or forgotten
+assert waits.learned([o(9, status='void')] * 9, 1, 'bar')[1] == 0
+q = lambda age: {'poolId': 1, 'createdTs': now - age * M, 'prep': {'bar': 'new'}}
+assert waits.ahead([q(1), q(5), q(200)], 1, 'bar', now) == 2
+p = {'id': 1, 'wait_set': {'bar': {'mins': 25, 'date': 'mon'}}}
+assert waits.current({'orders': []}, p, 'bar', now, 'mon')['mins'] == 25 and waits.current({'orders': []}, p, 'bar', now, 'tue')['mins'] == 5
+'''], cwd=ROOT, capture_output=True, text=True); ok('waits learn from real orders and forget yesterday', w.returncode == 0, w.stderr[-400:])
     follow = lambda on, who=boss: call('/api/bar/follow-stock', {'poolId': pid, 'on': on}, who)[0]
     ok('only managers stop the menu following stock', follow(False, guard) == 403 and follow(False) == 200 and not now()['Gin & Tonic']['soldOut'] and drink([{'menuId': marg['id'], 'qty': 1}], is21=True)[0] == 200); follow(True)
     call('/api/menu/update', {'id': marg['id'], 'recipe': [{'pour': 'Vodka', 'amount': 1}, {'pour': 'Moonshine', 'amount': 1}, {'invId': sec, 'amount': .1}]}, boss)

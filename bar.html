@@ -163,11 +163,12 @@ function stepper(m) {
   return `<div class="step">${n ? `<button class="rnd" data-id="${m.id}" data-d="-1" aria-label="One less ${esc(m.name)}">−</button><b>${n}</b>` : ''}
     <button class="rnd add" data-id="${m.id}" data-d="1" aria-label="Add ${esc(m.name)}">+</button></div>`;
 }
+const waitMins = () => (D.pool.waits || {}).bar;
 function drawMenu() {
   const open = D.pool.bar_open && D.pool.status !== 'closed';
   D.pool.bar_open = open;
   const some = !D.menu.length || D.menu.some(m => !m.noOrder);
-  $('sub').textContent = open && !some ? 'Have a look, then order in person at the bar.' : open ? 'Order here and we\'ll let you know when it\'s ready.' : 'The bar is closed right now.';
+  $('sub').textContent = open && !some ? 'Have a look, then order in person at the bar.' : open ? `Order here and we'll let you know when it's ready.${waitMins() ? ` Drinks are taking about ${waitMins()} minute${waitMins() === 1 ? '' : 's'}.` : ''}` : 'The bar is closed right now.';
   const cats = [...new Set(D.menu.map(m => m.category || 'Drinks'))];
   $('s-menu').innerHTML =
     (live ? '<button class="note" id="see" style="width:100%;border:0;text-align:left"><b>You have an order in progress.</b> Tap to see it.</button>' : '') +
@@ -183,7 +184,7 @@ function drawCheck() {
   if (!chosen().length) return show('menu');
   $('lines').innerHTML = chosen().map(({m, qty}) => `<div class="row"><div class="nm"><b>${esc(m.name)}</b><small>${money(m.price * qty)}</small></div>${stepper(m)}</div>${makeIt(m)}`).join('');
   const t = sums();
-  $('totals').innerHTML = `<div class="tot"><span>Subtotal</span><span>${money(t.sub)}</span></div><div class="tot"><span>Tax</span><span>${money(t.tax)}</span></div><div class="tot g"><span>Total</span><span>${money(t.total)}</span></div>`;
+  $('totals').innerHTML = `<div class="tot"><span>Subtotal</span><span>${money(t.sub)}</span></div><div class="tot"><span>Tax</span><span>${money(t.tax)}</span></div><div class="tot g"><span>Total</span><span>${money(t.total)}</span></div>${waitMins() ? `<p class="mut" style="margin-top:10px">Ready about ${waitMins()} minute${waitMins() === 1 ? '' : 's'} after you order.</p>` : ''}`;
   $('age-box').hidden = !anyStrong();
 }
 document.addEventListener('click', e => {
@@ -215,6 +216,12 @@ $('send').onclick = async () => {
   sending = false; $('send').disabled = false; $('send').textContent = 'Send order';
 };
 
+/* When it should be ready. The server sends its own clock, so a phone that is set wrong still counts right. */
+const dueClock = o => new Date(o.due).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+function dueSay(o) {
+  const m = Math.ceil((o.due - o.now) / 60000);
+  return m > 0 ? `It should be ready in about ${m} minute${m === 1 ? '' : 's'}.` : "It's taking longer than we said. We're still working on it.";
+}
 function drawTicket(o) {
   const steps = [['new', 'Received', 'Your order is in'], ['preparing', 'Preparing', 'Your order is being prepared'],
     o.pickup ? ['ready', 'Ready for pickup', 'Your order is ready'] : ['ready', 'On the way', 'Your order is on the way'],
@@ -223,13 +230,13 @@ function drawTicket(o) {
   const placed = new Date(String(o.created).replace(' ', 'T')), count = o.items.reduce((n, i) => n + i.qty, 0);
   const time = isNaN(placed) ? '' : placed.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
   const say = off ? 'Please speak with a member of staff if you have a question.' : at === 3 ? 'Thank you for ordering.'
-    : at === 2 && o.pickup ? `Please pick it up at the bar. It's under the name ${esc(o.guestName)}.` : 'This page updates on its own. You can leave it open.';
+    : o.due ? dueSay(o) : at === 2 && o.pickup ? `Please pick it up at the bar. It's under the name ${esc(o.guestName)}.` : 'This page updates on its own. You can leave it open.';
   $('s-ticket').innerHTML = `
     <div class="tk-head" role="status"><h2>${off ? 'This order was cancelled' : steps[at][2]}</h2><p>${say}</p></div>
     <dl class="tk-facts">
       <div><dt>Order</dt><dd>${o.num}</dd></div>
       <div><dt>${o.pickup ? 'Pickup' : 'Chair'}</dt><dd>${o.pickup ? 'Bar' : esc(o.seatLabel)}</dd></div>
-      <div><dt>Placed</dt><dd>${time}</dd></div>
+      ${o.due && !off ? `<div><dt>Ready around</dt><dd>${dueClock(o)}</dd></div>` : `<div><dt>Placed</dt><dd>${time}</dd></div>`}
     </dl>
     ${off ? '' : `<ol class="tk-steps">${steps.map((s, i) =>
       `<li class="${i < at || at === 3 ? 'past' : i === at ? 'now' : ''}"${i === at ? ' aria-current="step"' : ''}>${s[1]}</li>`).join('')}</ol>`}

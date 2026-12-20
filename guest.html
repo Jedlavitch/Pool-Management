@@ -129,6 +129,7 @@ header{
 header{background:#fff;color:var(--ink);border-bottom:1px solid var(--edge);border-top:3px solid var(--purple)}header *{color:inherit}#chair-chip{background:var(--accent-soft);color:var(--purple-deep)}
 .go-btn{background:var(--purple-deep);box-shadow:none!important;border-radius:9px}.card,.line,.item{box-shadow:none;border:1px solid var(--edge);border-radius:10px}.seat-btn{border-width:1px;border-radius:8px}
 </style>
+<style>.wait-now{margin:10px 2px;color:var(--quiet)}.wait-now:empty{display:none}</style>
 </head>
 <body>
 
@@ -163,6 +164,7 @@ header{background:#fff;color:var(--ink);border-bottom:1px solid var(--edge);bord
 <!-- MENU -->
 <div class="screen" id="s-menu">
   <div id="menu-warn"></div>
+  <p class="wait-now" id="wait-now"></p>
   <div class="cats" id="cats"></div>
   <div id="items"></div>
 </div>
@@ -323,11 +325,20 @@ function renderCats() {
     `<button class="cat ${c === cat ? 'on' : ''}" onclick="cat=${JSON.stringify(c).replace(/"/g, '&quot;')};renderCats();renderItems()">${esc(c)}</button>`).join('');
 }
 
+/* How long things are taking right now, for the kinds of item in this list. */
+function waitText(items, start) {
+  const w = DATA.pool.waits || {}, at = [...new Set(items.filter(m => !m.soldOut && !m.noOrder).map(m => m.at))].filter(k => w[k]);
+  const mins = n => `${n} minute${n === 1 ? '' : 's'}`;
+  if (!at.length) return '';
+  if (start) return `Ready about ${mins(Math.max(...at.map(k => w[k])))} after you order.`;
+  return at.length > 1 ? `Food is taking about ${mins(w.kitchen)}, and drinks about ${mins(w.bar)}.` : `Orders are taking about ${mins(w[at[0]])}.`;
+}
 function renderItems() {
   const list = DATA.menu.filter(m => cat === 'All' || (m.category || 'General') === cat);
   const n = {};
   cart.forEach(li => n[li.menuId] = (n[li.menuId] || 0) + li.qty);
   $('menu-warn').innerHTML = DATA.pool.food_open ? '' : `<div class="warn">We're not serving food right now.${DATA.menu.length ? ' You can still order these.' : ''}</div>`;
+  $('wait-now').textContent = waitText(DATA.menu);
   $('cats').hidden = !DATA.menu.length;
   $('items').innerHTML = (!ticket && sessionStorage.getItem('mal_ticket') ? `<button class="item" onclick="resume()"><span class="body"><span class="nm">You have an order in progress</span>
       <span class="ds">Tap to see it</span></span><span class="pr">›</span></button>` : '') + (DATA.has_bar ? `<a class="item" style="text-decoration:none" href="/bar?pool=${POOL}${PASS ? '&c=' + encodeURIComponent(PASS) : ''}">
@@ -395,7 +406,8 @@ function renderCart() {
   $('totals').innerHTML = `
     <div class="tot"><span>Subtotal</span><span>${money(t.sub)}</span></div>
     <div class="tot"><span>Tax</span><span>${money(t.tax)}</span></div>
-    <div class="tot grand"><span>Total</span><span>${money(t.total)}</span></div>`;
+    <div class="tot grand"><span>Total</span><span>${money(t.total)}</span></div>
+    <p class="wait-now">${waitText(DATA.menu.filter(m => cart.some(li => li.menuId === m.id)), true)}</p>`;
 }
 
 async function placeOrder() {
@@ -438,6 +450,12 @@ const STEPS = [
   ['ready',     'On the way', 'Your order is on the way'],
   ['served',    'Delivered',  'Your order has been delivered'],
 ];
+/* When it should be ready. The server sends its own clock, so a phone that is set wrong still counts right. */
+const dueClock = o => new Date(o.due).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+function dueSay(o) {
+  const m = Math.ceil((o.due - o.now) / 60000);
+  return m > 0 ? `It should be ready in about ${m} minute${m === 1 ? '' : 's'}.` : "It's taking longer than we said. We're still working on it.";
+}
 function renderTicket() {
   const o = ticket, at = Math.max(0, STEPS.findIndex(s => s[0] === (o.kitchen || 'new')));
   const off = o.status === 'void', count = o.items.reduce((n, li) => n + li.qty, 0);
@@ -447,12 +465,12 @@ function renderTicket() {
     <div class="tk-head" role="status">
       <h2>${off ? 'This order was cancelled' : STEPS[at][2]}</h2>
       <p>${off ? 'Please speak with a member of staff if you have a question.'
-        : at === 3 ? 'Thank you for ordering.' : 'This page updates on its own. You can leave it open.'}</p>
+        : at === 3 ? 'Thank you for ordering.' : o.due ? dueSay(o) : 'This page updates on its own. You can leave it open.'}</p>
     </div>
     <dl class="tk-facts">
       <div><dt>Order</dt><dd>${o.num}</dd></div>
       <div><dt>Chair</dt><dd>${esc(o.seatLabel)}</dd></div>
-      <div><dt>Placed</dt><dd>${time}</dd></div>
+      ${o.due && !off ? `<div><dt>Ready around</dt><dd>${dueClock(o)}</dd></div>` : `<div><dt>Placed</dt><dd>${time}</dd></div>`}
     </dl>
     ${off ? '' : `<ol class="tk-steps">${STEPS.map((s, i) =>
       `<li class="${i < at || at === 3 ? 'past' : i === at ? 'now' : ''}"${i === at ? ' aria-current="step"' : ''}>${s[1]}</li>`).join('')}</ol>`}

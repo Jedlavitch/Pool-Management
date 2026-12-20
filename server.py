@@ -7,6 +7,7 @@ from urllib.parse import urlparse, parse_qs
 from datetime import datetime, timedelta
 import barcode, cabinet
 import drinks
+import waits
 import webpush
 
 # Serializes writes so concurrent requests can't corrupt or lose each other's
@@ -278,7 +279,7 @@ MANAGEMENT_API = (
 # which is exactly how you lose a Saturday lunch. So a screen gets its own
 # long-lived token instead, scoped to two calls: read today's tickets, and bump
 # one along. It cannot read the club, take money, or void a ticket.
-KITCHEN_API = ('/api/orders', '/api/order/kitchen')
+KITCHEN_API = ('/api/orders', '/api/order/kitchen', '/api/order/eta', '/api/wait')
 
 
 def get_mdns_host():
@@ -759,7 +760,8 @@ def return_stock(data, order, by):
     """Put a cancelled order back, but only if nobody started making it: a
     poured drink is gone whether or not it was paid for."""
     rows, order['stock'] = order.get('stock') or [], []
-    if any(st != 'new' for st in (order.get('prep') or {'': order.get('kitchen')}).values()):
+    prep = order['prep'] if order.get('prep') is not None else {'': order.get('kitchen')}
+    if any(st != 'new' for st in prep.values()):
         return
     stock = {i['id']: i for i in data.get('inventory', [])}
     for row in rows:
@@ -781,6 +783,30 @@ def is_food(item):
 def food_off(pool, item):
     """True for food at a pool whose manager has switched food off."""
     return pool.get('food_open') is False and is_food(item)
+
+
+# Sold over the counter: there is nothing for the kitchen or the bar to make.
+NOT_MADE = re.compile(r'pass|shop|merch|retail|rental', re.I)
+
+def made_at(pool, item, staff=False):
+    """Whose screen an item belongs on. The kitchen's is for food, so water and
+    soda go to the bar, unless the bar is closed and nobody there would see them."""
+    if station_of(item) == 'bar':
+        return 'bar'
+    if is_food(item):
+        return 'kitchen'
+    if staff and NOT_MADE.search(str((item or {}).get('category') or '')):
+        return 'none'                        # whoever rang it up is holding it
+    return 'bar' if (pool or {}).get('bar_open') else 'kitchen'
+
+
+def today_text():
+    return datetime.now().strftime('%Y-%m-%d')
+
+
+def waits_now(data, pool):
+    now = int(datetime.now().timestamp() * 1000)
+    return {st: waits.current(data, pool, st, now, today_text()) for st in STATIONS}
 
 
 def start_prep(lines):
@@ -1069,6 +1095,8 @@ def _guest_view(o):
         'payment': o.get('payment'), 'created': o.get('created', ''),
         'paidAt': o.get('paidAt'), 'pickup': bool(o.get('pickup')),
         'alcohol': bool(o.get('alcohol')),
+        'due': waits.due_of(o) if o.get('status') != 'void' else None,
+        'now': int(datetime.now().timestamp() * 1000),
     }
 
 def blank_layout(pool_id):
@@ -1229,6 +1257,21 @@ class Handler(BaseHTTPRequestHandler):
             return hdr.strip()
         q = parse_qs(urlparse(self.path).query)
         return (q.get('device') or [None])[0]
+
+    def may_time(self, pool_id, stations):
+        """Can this screen or person change these times? Says why when not."""
+        u = self.current_user()
+        dev = None if u else self.kitchen_device()
+        if dev:
+            ok = dev.get('poolId') in (None, pool_id)
+        elif u:
+            ok = (u.get('role') in MANAGEMENT_ROLES or str(pool_id) in {str(x) for x in u.get('poolIds') or []}) \
+                and ('bar' not in stations or u.get('role') in BAR_ROLES)
+        else:
+            ok = True
+        if not ok:
+            self.send_json({'ok': False, 'error': 'Only the team working there can change these times.'}, 403)
+        return ok
 
     def kitchen_device(self):
         """The registered screen this request is coming from, or None. Also
@@ -1546,7 +1589,8 @@ class Handler(BaseHTTPRequestHandler):
                 'pool': {'id': pool['id'], 'name': pool.get('name', ''),
                          'status': pool.get('status', 'open'), 'tax_rate': pool.get('tax_rate', 0),
                          'bar_open': bool(pool.get('bar_open')),
-                         'food_open': pool.get('food_open') is not False},
+                         'food_open': pool.get('food_open') is not False,
+                         'waits': {st: w['mins'] for st, w in waits_now(d, pool).items()}},
                 # Anything left to bring to a chair from the snack menu?
                 'has_kitchen': any(m.get('poolId') == pool_id and m.get('active') is not False
                                    and station_of(m) == 'kitchen' and not food_off(pool, m) for m in d.get('menu', [])),
@@ -1557,7 +1601,7 @@ class Handler(BaseHTTPRequestHandler):
                           'category': m.get('category', 'General'), 'emoji': m.get('emoji', ''),
                           'desc': m.get('desc', ''), 'taxable': m.get('taxable', True),
                           'station': station_of(m), 'alcohol': bool(m.get('alcohol')),
-                          'noOrder': bool(m.get('noOrder')),
+                          'at': made_at(pool, m), 'noOrder': bool(m.get('noOrder')),
                           **dict(zip(('soldOut', 'options'), on_the_shelf(d, pool, m))),
                           **({'soldOut': True} if m.get('sold_out') else {})}
                          for m in d.get('menu', [])
@@ -1891,6 +1935,7 @@ class Handler(BaseHTTPRequestHandler):
             # The stock log is long and only the bar page reads it.
             out.pop('inventory_log', None)
             out.pop('stock_scans', None)
+            out['waits'] = {x['id']: {st: w['mins'] for st, w in waits_now(d, x).items()} for x in d.get('pools', [])}
             # What each drink has left, so whoever takes the order knows first.
             out['makes'] = {m['id']: {**can_make(d, m.get('poolId'), m), 'options': on_the_shelf(d, {'id': m.get('poolId')}, m)[1]}
                             for m in d.get('menu', []) if m.get('active') is not False and (m.get('recipe') or m.get('options'))}
@@ -1957,10 +2002,11 @@ class Handler(BaseHTTPRequestHandler):
                     for o in rows]
             self.send_json({
                 'orders': sorted(rows, key=lambda o: o.get('createdTs') or 0),
-                'pools': [{'id': x['id'], 'name': x.get('name', ''), 'status': x.get('status', 'open')}
+                'pools': [{'id': x['id'], 'name': x.get('name', ''), 'status': x.get('status', 'open'),
+                           **({'waits': waits_now(d, x)} if pid in (None, '', 'all') or str(x['id']) == str(pid) else {})}
                           for x in pools],
                 'now': int(datetime.now().timestamp() * 1000),
-                'device': {'label': dev['label']} if dev else None,
+                'device': {'label': dev['label'], 'station': dev.get('station', '')} if dev else None,
             })
         elif p == '/api/ip':
             self.send_json({'ip': get_local_ip(), 'host': get_mdns_host(), 'port': PORT, 'base_url': self.base_url()})
@@ -3702,7 +3748,7 @@ class Handler(BaseHTTPRequestHandler):
                 lines.append({'menuId': li.get('menuId'), 'name': name, 'price': price,
                               'qty': qty, 'note': (li.get('note') or '').strip(),
                               'mods': mods, 'total': line_total,
-                              'station': station_of(src)})
+                              'station': made_at(pool, src, staff=True)})
             if not lines:
                 self.send_json({'ok': False, 'error': 'Order is empty'}, 400); return
             tax = int(round(taxable_base * tax_rate / 100.0))
@@ -3745,6 +3791,9 @@ class Handler(BaseHTTPRequestHandler):
                 'prep': start_prep(lines),
                 'alcohol': alcohol,
             }
+            if not order['prep']:
+                order['kitchen'] = 'served'          # nothing to make, so no screen should wait on it
+            waits.promise(data, order, today_text())
             take_stock(data, order, wanted, order['empName'])
             data.setdefault('orders', []).insert(0, order)
             save_data(data)
@@ -3778,6 +3827,7 @@ class Handler(BaseHTTPRequestHandler):
             menu_by_id = {m['id']: m for m in data.get('menu', [])
                           if m.get('poolId') == pool_id and m.get('active') is not False}
             lines, wanted, subtotal, taxable_base, alcohol = [], [], 0, 0, False
+            from_bar, only_bar = False, True
             for li in body.get('items', [])[:40]:
                 src = menu_by_id.get(li.get('menuId'))
                 if not src:
@@ -3798,13 +3848,14 @@ class Handler(BaseHTTPRequestHandler):
                 wanted.append((src, li.get('choices'), qty))
                 lines.append({'menuId': src['id'], 'name': src['name'], 'price': src['price'],
                               'qty': qty, 'note': ', '.join(x for x in (how, (li.get('note') or '').strip()[:120]) if x),
-                              'total': line_total, 'station': station_of(src)})
+                              'total': line_total, 'station': made_at(pool, src)})
+                from_bar = from_bar or station_of(src) == 'bar'
+                only_bar = only_bar and station_of(src) == 'bar'
             if not lines:
                 self.send_json({'ok': False, 'error': 'Your order is empty.'}, 400); return
-            at_bar = any(li['station'] == 'bar' for li in lines)
-            if at_bar and not pool.get('bar_open'):
+            if from_bar and not pool.get('bar_open'):
                 self.send_json({'ok': False, 'error': 'The bar is closed right now.'}, 409); return
-            if pickup and any(li['station'] != 'bar' for li in lines):
+            if pickup and not only_bar:
                 self.send_json({'ok': False, 'error': 'Only bar items can be picked up at the bar.'}, 400); return
             if alcohol and body.get('is21') is not True:
                 self.send_json({'ok': False, 'error': 'You must be 21 or older to order alcohol.'}, 403); return
@@ -3847,6 +3898,7 @@ class Handler(BaseHTTPRequestHandler):
                 'guestToken': secrets.token_urlsafe(16),
                 'guestContact': (body.get('contact') or '').strip()[:120],
             }
+            waits.promise(data, order, today_text())
             take_stock(data, order, wanted, 'Guest order')
             data.setdefault('orders', []).insert(0, order)
 
@@ -3875,10 +3927,13 @@ class Handler(BaseHTTPRequestHandler):
             if dev:
                 dev['token'] = secrets.token_urlsafe(24)   # rotate in place
                 dev['label'] = label
+                if body.get('station') in ('',) + tuple(STATIONS):
+                    dev['station'] = body['station']
                 dev['rotated'] = datetime.now().strftime('%Y-%m-%d %H:%M')
             else:
                 dev = {
                     'id': ts(), 'label': label, 'poolId': pool_id,
+                    'station': body['station'] if body.get('station') in STATIONS else '',
                     'token': secrets.token_urlsafe(24),
                     'created': datetime.now().strftime('%Y-%m-%d %H:%M'),
                     'lastSeen': None, 'rotated': None,
@@ -3935,6 +3990,7 @@ class Handler(BaseHTTPRequestHandler):
             # One station moving its half along must not call the other half
             # ready. The ticket as a whole is only as far as its slowest part.
             prep = order.get('prep') or {}
+            waits.stamp(order, [body['station']] if body.get('station') in prep else list(prep), state, int(datetime.now().timestamp() * 1000))
             if body.get('station') in prep:
                 prep[body['station']] = state
                 state = min(prep.values(), key=KITCHEN_FLOW.index)
@@ -3965,6 +4021,41 @@ class Handler(BaseHTTPRequestHandler):
                 })
             save_data(data)
             self.send_json({'ok': True, 'order': order})
+
+        elif p == '/api/order/eta':
+            # Somebody at the screen knows better than the average does.
+            order = next((o for o in data.get('orders', []) if o['id'] == body.get('id')), None)
+            add = _int_or_none(body.get('add'))
+            if not order:
+                self.send_json({'ok': False, 'error': 'That order is gone. Refresh the screen.'}, 404); return
+            if not add or abs(add) > 60:
+                self.send_json({'ok': False, 'error': 'Change it by up to 60 minutes at a time.'}, 400); return
+            prep = order.get('prep') or {}
+            at = [body['station']] if body.get('station') in prep else list(prep)
+            if not self.may_time(order.get('poolId'), at):
+                return
+            if order.get('status') == 'void' or not waits.change(order, at, add, int(datetime.now().timestamp() * 1000), (self.current_user() or {}).get('name', '')):
+                self.send_json({'ok': False, 'error': 'That order is already finished.'}, 409); return
+            save_data(data)
+            self.send_json({'ok': True, 'order': {k: v for k, v in order.items() if k not in ('guestToken', 'guestContact')}})
+
+        elif p == '/api/wait':
+            # What new orders are told. No minutes means go back to working it out.
+            pool = next((x for x in data.get('pools', []) if x['id'] == _int_or_none(body.get('poolId'))), None)
+            st, mins = body.get('station'), body.get('mins')
+            if not pool or st not in STATIONS:
+                self.send_json({'ok': False, 'error': 'Choose a pool, and food or drinks.'}, 400); return
+            if not self.may_time(pool['id'], [st]):
+                return
+            if mins is None:
+                (pool.get('wait_set') or {}).pop(st, None)
+            else:
+                mins = _int_or_none(mins)
+                if not mins or not 1 <= mins <= waits.LONGEST:
+                    self.send_json({'ok': False, 'error': 'Pick between 1 and 120 minutes.'}, 400); return
+                pool.setdefault('wait_set', {})[st] = {'mins': mins, 'date': today_text(), 'by': (self.current_user() or {}).get('name', '')}
+            save_data(data)
+            self.send_json({'ok': True, 'waits': waits_now(data, pool)})
 
         elif p == '/api/order/settle':
             # Mark an outstanding house-account charge as collected

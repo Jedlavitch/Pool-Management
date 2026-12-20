@@ -677,6 +677,7 @@ select.form-inp{cursor:pointer;}
 #stock-frame{display:block;width:100%;height:100%;border:0;background:var(--bg)}
 .short-line{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;font-size:.88rem;color:var(--red)}.short-line button{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:10px;background:var(--green);color:#fff;font:inherit;font-weight:600}
 #marked:not(:empty){padding-bottom:72px}
+.pos-wait{margin:12px 2px;font-size:.92rem;color:var(--muted)}.pos-wait b{color:var(--text);font-weight:600}.pos-wait:empty{display:none}.kt-age.late{color:var(--red);font-weight:600}
 .mark-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--border)}.mark-row small{display:block;color:var(--muted)}.mark-row button{min-height:44px;padding:0 14px;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);font:inherit;font-weight:600}
 .menu-tile .of{font-size:.78rem;line-height:1.25;color:var(--muted);text-align:center}
 .menu-tile .few{font-size:.8rem;line-height:1.25;font-weight:600;color:var(--yellow);text-align:center}.menu-tile .few.none{color:var(--red)}
@@ -1018,6 +1019,7 @@ header::after{top:0;bottom:auto;height:3px}
   <div id="pos-new">
     <div id="pos-guest-chip"></div>
     <div id="pos-seat-chip"></div>
+    <p class="pos-wait" id="pos-wait"></p>
     <div class="cat-chips" id="cat-chips"></div>
     <div class="menu-grid" id="menu-grid"></div>
     <div id="menu-empty"></div>
@@ -1952,7 +1954,7 @@ async function renderHomeKitchen() {
           </div>
           ${o.kitchen === 'ready'
             ? `<button class="kt-btn" onclick="pickedUp(${o.id})">Picked up</button>`
-            : `<span class="kt-age">${mins}m</span>`}
+            : `<span class="kt-age ${dueIn(o) < 0 ? 'late' : ''}">${dueWords(dueIn(o)) || mins + ' min'}</span>`}
         </div>`;
     }).join('');
 
@@ -3163,6 +3165,17 @@ function renderCatChips() {
     `<button class="cat-chip ${c === posCat ? 'on' : ''}" onclick="posCat='${PD.esc(c).replace(/'/g, "\\'")}';renderCatChips();renderMenuGrid()">${PD.esc(c)}</button>`).join('');
 }
 
+/* What to tell somebody who asks how long it will be. */
+function renderWait() {
+  const w = (posDB.waits || {})[activePoolId], bar = worksBar();
+  document.getElementById('pos-wait').innerHTML = w ? `Wait right now: <b>food ${w.kitchen} min</b>${bar ? `, <b>drinks ${w.bar} min</b>` : ''}` : '';
+}
+const dueIn = o => {
+  const d = Math.max(0, ...Object.entries(o.prep || {}).filter(([, s]) => s === 'new' || s === 'preparing').map(([k]) => ((o.eta || {})[k] || {}).due || 0));
+  return d ? Math.ceil((d - Date.now()) / 60000) : null;
+};
+const dueWords = n => n === null ? '' : n > 0 ? `${n} min left` : n === 0 ? 'Due now' : `${-n} min late`;
+
 function renderMenuGrid() {
   const items = sellable().filter(m => posCat === 'All' || (m.category || 'General') === posCat);
   const qty = {};
@@ -3176,6 +3189,7 @@ function renderMenuGrid() {
       ${usesText(m) ? `<span class="of">${PD.esc(usesText(m))}</span>` : ''}${leftText(m)}
     </button><button class="so" role="switch" aria-checked="${isOut(m)}" aria-label="${PD.esc(m.name)} sold out" onclick="flipSold(${m.id}, this)"><span>Sold out</span><i></i></button></div>`).join('');
   renderMarked();
+  renderWait();
   document.getElementById('menu-empty').innerHTML = items.length ? '' :
     `<p class="empty">${poolMenu().length ? 'Nothing in this category.' : 'No menu items yet.' + (isManager() ? ' Tap below to build your menu.' : ' Ask a manager to set up the menu.')}</p>`;
 }
@@ -3346,7 +3360,7 @@ function renderOpenTabs() {
       <div class="tab-card-top">
         <div>
           <div class="tab-card-nm">${o.seatLabel ? '' + PD.esc(o.seatLabel) : 'Ticket'}${o.guestName ? ' · ' + PD.esc(o.guestName) : ''}</div>
-          <div class="tab-card-meta">Opened ${PD.esc(o.created.slice(11))} by ${PD.esc(o.empName || '—')}</div>
+          <div class="tab-card-meta">Opened ${PD.esc(o.created.slice(11))} by ${PD.esc(o.empName || '—')}${dueIn(o) === null ? '' : ', ' + dueWords(dueIn(o)).toLowerCase()}</div>
         </div>
         <div class="tab-card-amt">${PD.money(o.subtotal + o.tax)}</div>
       </div>
@@ -3616,6 +3630,7 @@ function showReceipt(o) {
       <div class="receipt-h">${o.payment === 'comp' ? 'Comped' : 'Paid'}</div>
       <div class="receipt-s">${p.label}${o.seatLabel ? ' · ' + PD.esc(o.seatLabel) : ''}</div>
       <div class="receipt-tot">${PD.money(o.total)}</div>
+      ${dueIn(o) > 0 ? `<div class="receipt-s">Ready in about ${dueIn(o)} min</div>` : ''}
       ${o.payment === 'cash' && o.changeDue ? `<div class="change-due" style="margin-top:14px">Change due ${PD.money(o.changeDue)}</div>` : ''}
       ${o.payment === 'account' ? `<div class="locked-note" style="margin-top:14px">Charged to ${PD.esc(o.account)} — outstanding until settled.</div>` : ''}
       <div class="receipt-lines">

@@ -150,9 +150,25 @@ select,.icon-btn{
 }
 .gate .err{color:var(--late);font-size:.85rem;font-weight:600;min-height:18px;}
 
+.waits{display:flex;flex-wrap:wrap;gap:1px;background:var(--line);flex-shrink:0}.waits:empty{display:none}
+.wait{flex:1 1 340px;display:flex;align-items:center;gap:10px;padding:8px 16px;background:var(--bar)}.wait span{flex:1;font-weight:600}.wait small{display:block;font-size:.82rem;font-weight:400;color:var(--muted)}
+.wait b{min-width:76px;text-align:center;font-size:1.2rem;font-variant-numeric:tabular-nums}
+.wait button,.tk-due button{min-width:52px;min-height:48px;border:1px solid var(--line);border-radius:10px;background:var(--card2);color:var(--text);font:inherit;font-size:1.05rem;font-weight:600;cursor:pointer}.wait .auto{padding:0 14px;font-size:.88rem}
+.wait button:active,.tk-due button:active{filter:brightness(1.25)}.tk-due button:disabled{opacity:.5}
+.tk-due{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}.tk-due div{flex:1;min-width:0}.tk-due b{display:block;font-size:1.1rem;font-variant-numeric:tabular-nums}.tk-due span{font-size:.82rem;color:var(--muted)}
+.tk.warn .left{color:var(--cook)}.tk.late .left{color:#ff8a8a}
+#say{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:150;max-width:90vw;padding:14px 20px;border-radius:12px;background:#fff;color:#1b2434;font-weight:600}
+@media (prefers-reduced-motion:reduce){.tk,.tk.late{animation:none}}
 @media (max-width:900px){
+  .wait{flex-basis:100%;flex-wrap:wrap}
   .board{grid-template-columns:1fr;grid-template-rows:repeat(3,1fr);}
   .counts{display:none;}
+}
+@media (max-width:600px){
+  .board{display:block;overflow-y:auto}
+  .col-body{overflow:visible}
+  .col-hd{position:sticky;top:0;z-index:2;background:var(--bg)}
+  .col-empty{padding:16px 10px}
 }
 </style>
 <link rel="icon" href="icon-180.png"/>
@@ -196,6 +212,9 @@ select,.icon-btn{
   <div id="clock"></div>
 </header>
 
+<div class="waits" id="waits"></div>
+<div id="say" role="alert" hidden></div>
+
 <div class="board">
   <div class="col col-new">
     <div class="col-hd"><span class="pip"></span>New Orders</div>
@@ -233,8 +252,13 @@ let poolId   = Number(localStorage.getItem('kds_pool')) || null;
 let poolName = '';
 let orders   = [];
 // /kds?station=bar is the bartender's screen: only drinks, at the bar's own pace.
-const STATION = ['bar','kitchen'].includes(new URLSearchParams(location.search).get('station'))
-  ? new URLSearchParams(location.search).get('station') : '';
+// /kds?station=food is food only. A paired screen remembers which one it is.
+const _url = new URLSearchParams(location.search);
+const STATION = ({ bar: 'bar', drinks: 'bar', kitchen: 'kitchen', food: 'kitchen' })[
+  _url.has('station') || _url.has('device') ? _url.get('station') : localStorage.getItem('kds_station')] || '';
+if (_url.has('device')) localStorage.setItem('kds_station', STATION);
+let skew = 0, waits = {};           // a tablet's clock can be minutes out; the server's is the one that counts
+const now = () => Date.now() + skew;
 let soundOn  = localStorage.getItem('kds_sound') !== 'off';
 let seenIds  = null;    // null until first load, so we don't chime for a full board
 let lastOk   = Date.now();
@@ -305,8 +329,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
 function ageMin(o) {
   // Ready tickets time how long they've been sitting on the pass; the rest time
   // from when the waiter fired them.
-  const from = o.kitchen === 'ready' ? (o.readyTs || o.createdTs) : o.createdTs;
-  return (Date.now() - from) / 60000;
+  const from = o.kitchen === 'ready' ? (((o.times || {})[STATION] || {}).readyTs || o.readyTs || o.createdTs) : o.createdTs;
+  return (now() - from) / 60000;
 }
 // Where the food is going. The POS books orders against a seat on the deck map;
 // walk-ups at the window have neither seat nor name.
@@ -319,9 +343,69 @@ function fmtAge(mins) {
 }
 function heat(mins) { return mins >= LATE_MIN ? 'late' : mins >= WARN_MIN ? 'warn' : ''; }
 
+/* ── Time promised ─────────────────────────────────────────────────────────
+   Each order is given a time when it comes in. A ticket goes amber close to
+   that time and red once it has passed, so a burger isn't late at ten minutes. */
+const SIDES = { bar: 'Drinks', kitchen: 'Food' };
+function dueOf(o) {
+  const open = STATION ? [STATION] : Object.entries(o.prep || {}).filter(([, s]) => s === 'new' || s === 'preparing').map(([k]) => k);
+  return Math.max(0, ...open.map(k => ((o.eta || {})[k] || {}).due || 0)) || null;
+}
+function heatOf(o) {
+  const due = o.kitchen === 'ready' ? null : dueOf(o);
+  if (!due) return heat(ageMin(o));
+  const left = (due - now()) / 60000;
+  return left < 0 ? 'late' : left <= 2 ? 'warn' : '';
+}
+function leftText(due) {
+  const m = Math.ceil((due - now()) / 60000);
+  return m > 0 ? `${m} min left` : m > -1 ? 'Due now' : `${-m} min late`;
+}
+const clockAt = t => new Date(t - skew).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const stepOf = o => STATION === 'bar' || (!STATION && !o.items.some(i => i.station === 'kitchen')) ? 2 : 5;
+function dueRow(o) {
+  const due = o.kitchen === 'ready' ? null : dueOf(o);
+  if (!due) return '';
+  const n = stepOf(o);
+  return `<div class="tk-due"><div><b class="left">${leftText(due)}</b><span>Promised for ${clockAt(due)}</span></div>
+    <button onclick="nudge(this,${o.id},${-n})" aria-label="${n} minutes sooner, order ${o.num}">−${n}</button><button onclick="nudge(this,${o.id},${n})" aria-label="${n} minutes later, order ${o.num}">+${n}</button></div>`;
+}
+async function tell(path, body) {
+  let r;
+  try { r = await post(path, body); } catch (e) { r = { error: "Couldn't reach the server. Try again." }; }
+  if (!r.ok) say(r.error || 'That did not save. Try again.');
+  return r;
+}
+let sayT;
+function say(m) { const t = document.getElementById('say'); t.textContent = m; t.hidden = false; clearTimeout(sayT); sayT = setTimeout(() => { t.hidden = true; }, 5000); }
+async function nudge(b, id, add) {
+  b.disabled = true;
+  const r = await tell('/api/order/eta', { id, add, station: STATION || undefined });
+  b.disabled = false;
+  const o = orders.find(x => x.id === id);
+  if (r.ok && o) { o.eta = r.order.eta; render(); }
+}
+async function setWait(station, mins) {
+  const r = await tell('/api/wait', { poolId, station, mins });
+  if (r.ok) { waits = r.waits; drawWaits(); }
+}
+let _waitSig = '';
+function drawWaits() {
+  const on = STATION ? [STATION] : ['kitchen', 'bar'], sig = JSON.stringify(on.map(k => waits[k]));
+  if (sig === _waitSig) return;
+  _waitSig = sig;
+  document.getElementById('waits').innerHTML = on.filter(k => waits[k]).map(k => {
+    const w = waits[k], n = k === 'bar' ? 1 : 5;
+    const less = Math.max(1, k === 'bar' ? w.mins - 1 : (Math.ceil(w.mins / 5) - 1) * 5), more = Math.min(120, k === 'bar' ? w.mins + 1 : (Math.floor(w.mins / 5) + 1) * 5);
+    return `<div class="wait"><span>New ${k === 'bar' ? 'drink' : 'food'} orders<small>${w.set ? 'Set by staff for today' : w.learned ? 'Worked out from recent orders' : 'Starting guess, until there are 5 timed orders'}</small></span>
+      <button onclick="setWait('${k}',${less})" aria-label="Shorter ${SIDES[k].toLowerCase()} wait">−</button><b>${w.mins} min</b><button onclick="setWait('${k}',${more})" aria-label="Longer ${SIDES[k].toLowerCase()} wait">+</button>
+      ${w.set ? `<button class="auto" onclick="setWait('${k}',null)">Back to automatic</button>` : ''}</div>`;
+  }).join('');
+}
+
 // ══ Render ════════════════════════════════════════════════════════════════
 function ticket(o) {
-  const mins = ageMin(o), h = heat(mins);
+  const mins = ageMin(o), h = heatOf(o);
   const next = { new:['preparing', STATION === 'bar' ? 'Start Making' : 'Start Cooking','b-cook'], preparing:['ready', STATION === 'bar' ? 'Ready' : 'Food Up','b-ready'],
                  ready:['served','Picked Up','b-ready'] }[o.kitchen];
   const back = { preparing:'new', ready:'preparing' }[o.kitchen];
@@ -335,6 +419,7 @@ function ticket(o) {
       </div>
       <div class="tk-age ${h}">${fmtAge(mins)}</div>
     </div>
+    ${dueRow(o)}
     <div class="tk-items">
       ${o.items.map(i => `
         <div class="it">
@@ -360,7 +445,7 @@ function ticket(o) {
 // timer would yank buttons out from under a cook's finger mid-tap.
 let _sig = '';
 function render() {
-  const sig = orders.map(o => `${o.id}:${o.kitchen}`).join('|');
+  const sig = orders.map(o => `${o.id}:${o.kitchen}:${dueOf(o)}`).join('|');
   if (sig === _sig) { tickAges(); return; }
   _sig = sig;
   ['new','preparing','ready'].forEach(st => {
@@ -386,7 +471,8 @@ function tickAges() {
   document.querySelectorAll('.tk').forEach(el => {
     const o = orders.find(x => String(x.id) === el.dataset.id);
     if (!o) return;
-    const mins = ageMin(o), h = heat(mins);
+    const mins = ageMin(o), h = heatOf(o), left = el.querySelector('.left');
+    if (left && dueOf(o)) left.textContent = leftText(dueOf(o));
     const age = el.querySelector('.tk-age');
     if (age) { age.textContent = fmtAge(mins); age.className = 'tk-age ' + h; }
     const cls = `tk s-${o.kitchen} ${h}`.trim();
@@ -456,6 +542,7 @@ async function _load() {
     }
     const d = await res.json();
     lastOk = Date.now();
+    if (d.now) skew = d.now - lastOk;
     document.getElementById('kds-setup').style.display = 'none';
 
     // Pool picker (first load, or when pools change)
@@ -465,6 +552,7 @@ async function _load() {
     }
     if (!poolId && (d.pools || []).length) { poolId = Number(d.pools[0].id); localStorage.setItem('kds_pool', poolId); }
     const me = (d.pools || []).find(p => Number(p.id) === Number(poolId));
+    if (me && me.waits) { waits = me.waits; drawWaits(); }
     if (me) { poolName = me.name; sel.value = String(poolId); document.getElementById('pool-lbl').textContent = '· ' + me.name; }
 
     // A voided tab is off the board entirely — nobody should still be cooking it.
@@ -490,8 +578,8 @@ async function _load() {
 
 async function bump(id, kitchen) {
   const o = orders.find(x => x.id === id);
-  if (o) { o.kitchen = kitchen; if (kitchen === 'ready') o.readyTs = Date.now(); render(); }  // optimistic
-  await post('/api/order/kitchen', {id, kitchen, byName: STATION === 'bar' ? 'Bar' : 'Kitchen', station: STATION || undefined});
+  if (o) { o.kitchen = kitchen; if (kitchen === 'ready') o.readyTs = now(); render(); }  // optimistic
+  await tell('/api/order/kitchen', {id, kitchen, byName: STATION === 'bar' ? 'Bar' : 'Kitchen', station: STATION || undefined});
   load();
 }
 async function voidTicket(id, num) {
@@ -513,6 +601,11 @@ function clock() {
 }
 
 // ══ Init ══════════════════════════════════════════════════════════════════
+if (STATION === 'kitchen') {
+  document.title = 'Food Orders';
+  document.querySelector('.brand').firstChild.data = 'Food Orders';
+  document.querySelector('#gate h2').textContent = 'Food Orders';
+}
 if (STATION === 'bar') {
   document.title = 'Bar Display';
   document.querySelector('#gate h2').textContent = 'Bar Display';
